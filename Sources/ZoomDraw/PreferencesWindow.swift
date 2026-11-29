@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// 偏好设置窗口：按模块分标签页（快捷键 / 暂存板 / 剪贴板 / 程序坞 / 网页搜索）
 final class PreferencesWindowController: NSWindowController {
@@ -376,5 +377,92 @@ final class HotkeyRecorderField: NSView {
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .pointingHand)
+    }
+}
+
+/// 偏好设置里「忽略的应用」列表（剪贴板、程序坞预览共用）：左边列表，右边「添加…」「移除」，每次改动立即回调保存
+final class AppIgnoreListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    private let table = NSTableView()
+    private var apps: [String]
+    private let onChange: ([String]) -> Void
+
+    init(frame: NSRect, apps: [String], onChange: @escaping ([String]) -> Void) {
+        self.apps = apps
+        self.onChange = onChange
+        super.init(frame: frame)
+
+        let H = frame.height
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: frame.width - 64, height: H))
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = true
+        scroll.autoresizingMask = [.width]
+        let col = NSTableColumn(identifier: .init("app"))
+        col.width = scroll.contentSize.width
+        table.addTableColumn(col)
+        table.headerView = nil
+        table.rowHeight = 22
+        table.dataSource = self
+        table.delegate = self
+        scroll.documentView = table
+        addSubview(scroll)
+
+        for (i, (title, action)) in [("添加…", #selector(addApp)), ("移除", #selector(removeApp))].enumerated() {
+            let b = NSButton(title: title, target: self, action: action)
+            b.bezelStyle = .rounded
+            b.controlSize = .small
+            b.frame = NSRect(x: frame.width - 58, y: H - 24 - CGFloat(i) * 28, width: 58, height: 24)
+            b.autoresizingMask = [.minXMargin]
+            addSubview(b)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func addApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "添加"
+        guard let w = window else { return }
+        panel.beginSheetModal(for: w) { [weak self] resp in
+            guard resp == .OK, let self = self else { return }
+            for url in panel.urls {
+                if let bid = Bundle(url: url)?.bundleIdentifier, !self.apps.contains(bid) { self.apps.append(bid) }
+            }
+            self.onChange(self.apps)
+            self.table.reloadData()
+        }
+    }
+
+    @objc private func removeApp() {
+        let rows = table.selectedRowIndexes
+        guard !rows.isEmpty else { NSSound.beep(); return }
+        apps = apps.enumerated().filter { !rows.contains($0.offset) }.map(\.element)
+        onChange(apps)
+        table.reloadData()
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { apps.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let bid = apps[row]
+        let cell = NSTableCellView(frame: NSRect(x: 0, y: 0, width: tableView.bounds.width, height: 22))
+        let iv = NSImageView(frame: NSRect(x: 4, y: 3, width: 16, height: 16))
+        let tf = NSTextField(labelWithString: "")
+        tf.frame = NSRect(x: 26, y: 3, width: tableView.bounds.width - 30, height: 16)
+        tf.lineBreakMode = .byTruncatingTail
+        tf.autoresizingMask = [.width]
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
+            iv.image = NSWorkspace.shared.icon(forFile: url.path)
+            tf.stringValue = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            tf.toolTip = bid
+        } else {
+            iv.image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
+            tf.stringValue = "\(bid)（未安装）"
+            tf.textColor = .secondaryLabelColor
+        }
+        cell.addSubview(iv)
+        cell.addSubview(tf)
+        return cell
     }
 }

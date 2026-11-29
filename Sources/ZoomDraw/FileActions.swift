@@ -79,6 +79,11 @@ enum FileAction: CaseIterable {
 }
 
 enum FileOps {
+    /// 放进 AppleScript 双引号字符串前的转义（反斜杠、双引号）
+    static func appleScriptEscaped(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
     static func isApp(_ url: URL) -> Bool { url.pathExtension.lowercased() == "app" }
 
     static func open(_ urls: [URL]) {
@@ -205,9 +210,8 @@ enum FileOps {
 
     /// 访达的「显示简介」窗口（首次使用时系统会询问是否允许 ZoomDraw 控制访达）
     static func showInfo(_ urls: [URL]) {
-        let items = urls.prefix(10).map { u -> String in
-            let p = u.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            return "open information window of (POSIX file \"\(p)\" as alias)"
+        let items = urls.prefix(10).map { u in
+            "open information window of (POSIX file \"\(appleScriptEscaped(u.path))\" as alias)"
         }.joined(separator: "\n")
         let src = "tell application \"Finder\"\nactivate\n\(items)\nend tell"
         DispatchQueue.global(qos: .userInitiated).async {

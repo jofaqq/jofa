@@ -8,10 +8,6 @@ enum ContextActions {
         ScreenshotToast.show(msg, duration: 2.4)
     }
 
-    private static func escaped(_ path: String) -> String {
-        path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-    }
-
     // MARK: 新建
 
     static func createFile(_ t: ContextTemplate, in dir: URL, info: ContextInfo) {
@@ -66,7 +62,7 @@ enum ContextActions {
 
     /// 在访达里选中新文件，再按 ⏎ 进入重命名（访达刚创建的文件可能还没被它发现，失败时稍后重试）
     private static func selectInFinder(_ url: URL, attempt: Int) {
-        let src = "tell application \"Finder\" to select (POSIX file \"\(escaped(url.path))\" as alias)"
+        let src = "tell application \"Finder\" to select (POSIX file \"\(FileOps.appleScriptEscaped(url.path))\" as alias)"
         DispatchQueue.global(qos: .userInitiated).async {
             var err: NSDictionary?
             NSAppleScript(source: src)?.executeAndReturnError(&err)
@@ -263,7 +259,7 @@ enum ContextActions {
             NSWorkspace.shared.open(folder.url)
             return
         }
-        let src = "tell application \"Finder\" to set target of front Finder window to (POSIX file \"\(escaped(folder.path))\" as alias)"
+        let src = "tell application \"Finder\" to set target of front Finder window to (POSIX file \"\(FileOps.appleScriptEscaped(folder.path))\" as alias)"
         DispatchQueue.global(qos: .userInitiated).async {
             var err: NSDictionary?
             NSAppleScript(source: src)?.executeAndReturnError(&err)

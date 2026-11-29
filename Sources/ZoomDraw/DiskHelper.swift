@@ -340,8 +340,7 @@ final class DiskHelperController: NSObject, NSWindowDelegate {
     private func retryAsAdmin(_ args: [String], success: String, done: ((Bool) -> Void)?) {
         func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let cmd = "/usr/sbin/diskutil " + args.map(q).joined(separator: " ")
-        let escaped = cmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let src = "do shell script \"\(escaped)\" with administrator privileges"
+        let src = "do shell script \"\(FileOps.appleScriptEscaped(cmd))\" with administrator privileges"
         var err: NSDictionary?
         let result = NSAppleScript(source: src)?.executeAndReturnError(&err)
         if let err = err {

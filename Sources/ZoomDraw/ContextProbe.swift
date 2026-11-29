@@ -55,9 +55,6 @@ struct HitInfo {
 enum ContextProbe {
     // MARK: 命中测试
 
-    /// 当前鼠标位置（全局坐标，原点在主屏左上角，与窗口列表一致）
-    static func cgCursor() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
-
     private static func windowList() -> [[String: Any]] {
         (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
     }

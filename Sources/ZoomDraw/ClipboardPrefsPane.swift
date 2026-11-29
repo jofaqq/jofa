@@ -2,13 +2,11 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// 偏好设置 →「剪贴板」标签页
-final class ClipboardPrefsPane: NSView, NSTableViewDataSource, NSTableViewDelegate {
+final class ClipboardPrefsPane: NSView {
     private let axStatus = NSTextField(labelWithString: "")
     private let axButton = NSButton(title: "去授权…", target: nil, action: nil)
     private let accessWarning = NSTextField(labelWithString: "")
     private let accessButton = NSButton(title: "打开隐私设置…", target: nil, action: nil)
-    private let ignoreTable = NSTableView()
-    private var ignored: [String] = ClipboardSettings.ignoredApps
     private var keyObserver: NSObjectProtocol?
     private var permObserver: NSObjectProtocol?
 
@@ -143,32 +141,10 @@ final class ClipboardPrefsPane: NSView, NSTableViewDataSource, NSTableViewDelega
         _ = label("不记录以下应用中的复制（默认已包含常见密码管理器）", x: pad, y: y, w: W - pad * 2)
         let listH: CGFloat = 96
         y -= listH + 6
-        let scroll = NSScrollView(frame: NSRect(x: pad, y: y, width: W - pad * 2 - 64, height: listH))
-        scroll.borderType = .bezelBorder
-        scroll.hasVerticalScroller = true
-        scroll.autoresizingMask = [.minYMargin, .width]
-        let col = NSTableColumn(identifier: .init("app"))
-        col.width = scroll.contentSize.width
-        ignoreTable.addTableColumn(col)
-        ignoreTable.headerView = nil
-        ignoreTable.rowHeight = 22
-        ignoreTable.dataSource = self
-        ignoreTable.delegate = self
-        scroll.documentView = ignoreTable
-        addSubview(scroll)
-
-        let add = NSButton(title: "添加…", target: self, action: #selector(addIgnoredApp))
-        add.bezelStyle = .rounded
-        add.controlSize = .small
-        add.frame = NSRect(x: W - pad - 58, y: y + listH - 24, width: 58, height: 24)
-        add.autoresizingMask = [.minYMargin, .minXMargin]
-        addSubview(add)
-        let del = NSButton(title: "移除", target: self, action: #selector(removeIgnoredApp))
-        del.bezelStyle = .rounded
-        del.controlSize = .small
-        del.frame = NSRect(x: W - pad - 58, y: y + listH - 52, width: 58, height: 24)
-        del.autoresizingMask = [.minYMargin, .minXMargin]
-        addSubview(del)
+        let ignoreList = AppIgnoreListView(frame: NSRect(x: pad, y: y, width: W - pad * 2, height: listH),
+                                           apps: ClipboardSettings.ignoredApps) { ClipboardSettings.ignoredApps = $0 }
+        ignoreList.autoresizingMask = [.minYMargin, .width]
+        addSubview(ignoreList)
         y -= 40
 
         // 7. 清除
@@ -261,59 +237,5 @@ final class ClipboardPrefsPane: NSView, NSTableViewDataSource, NSTableViewDelega
                 ClipboardStore.shared.clear(lastMinutes: nil)
             }
         }
-    }
-
-    @objc private func addIgnoredApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "添加"
-        guard let w = window else { return }
-        panel.beginSheetModal(for: w) { [weak self] resp in
-            guard resp == .OK, let self = self else { return }
-            for url in panel.urls {
-                if let bid = Bundle(url: url)?.bundleIdentifier, !self.ignored.contains(bid) {
-                    self.ignored.append(bid)
-                }
-            }
-            ClipboardSettings.ignoredApps = self.ignored
-            self.ignoreTable.reloadData()
-        }
-    }
-
-    @objc private func removeIgnoredApp() {
-        let rows = ignoreTable.selectedRowIndexes
-        guard !rows.isEmpty else { NSSound.beep(); return }
-        ignored = ignored.enumerated().filter { !rows.contains($0.offset) }.map(\.element)
-        ClipboardSettings.ignoredApps = ignored
-        ignoreTable.reloadData()
-    }
-
-    // MARK: 忽略列表
-    func numberOfRows(in tableView: NSTableView) -> Int { ignored.count }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let bid = ignored[row]
-        let cell = NSTableCellView(frame: NSRect(x: 0, y: 0, width: tableView.bounds.width, height: 22))
-        let iv = NSImageView(frame: NSRect(x: 4, y: 3, width: 16, height: 16))
-        let tf = NSTextField(labelWithString: "")
-        tf.frame = NSRect(x: 26, y: 3, width: tableView.bounds.width - 30, height: 16)
-        tf.lineBreakMode = .byTruncatingTail
-        tf.autoresizingMask = [.width]
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
-            iv.image = NSWorkspace.shared.icon(forFile: url.path)
-            let name = FileManager.default.displayName(atPath: url.path)
-                .replacingOccurrences(of: ".app", with: "")
-            tf.stringValue = name
-            tf.toolTip = bid
-        } else {
-            iv.image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
-            tf.stringValue = "\(bid)（未安装）"
-            tf.textColor = .secondaryLabelColor
-        }
-        cell.addSubview(iv)
-        cell.addSubview(tf)
-        return cell
     }
 }

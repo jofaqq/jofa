@@ -2,15 +2,13 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// 偏好设置 →「程序坞」标签页：程序坞预览 + 窗口切换器
-final class DockPrefsPane: NSView, NSTableViewDataSource, NSTableViewDelegate {
+final class DockPrefsPane: NSView {
     private let axStatus = NSTextField(labelWithString: "")
     private let axButton = NSButton(title: "去授权…", target: nil, action: nil)
     private let srStatus = NSTextField(labelWithString: "")
     private let srButton = NSButton(title: "去授权…", target: nil, action: nil)
     private let stageNote = NSTextField(labelWithString: "")
     private let switcherHint = NSTextField(labelWithString: "")
-    private let ignoreTable = NSTableView()
-    private var ignored: [String] = DockSettings.ignoredApps
     private var keyObserver: NSObjectProtocol?
     private var permObserver: NSObjectProtocol?
     private var hotkeyObserver: NSObjectProtocol?
@@ -121,32 +119,10 @@ final class DockPrefsPane: NSView, NSTableViewDataSource, NSTableViewDelegate {
         _ = label("不显示程序坞预览的应用", x: pad, y: y, w: W - pad * 2)
         let listH: CGFloat = 78
         y -= listH + 6
-        let scroll = NSScrollView(frame: NSRect(x: pad, y: y, width: W - pad * 2 - 64, height: listH))
-        scroll.borderType = .bezelBorder
-        scroll.hasVerticalScroller = true
-        scroll.autoresizingMask = [.minYMargin, .width]
-        let col = NSTableColumn(identifier: .init("app"))
-        col.width = scroll.contentSize.width
-        ignoreTable.addTableColumn(col)
-        ignoreTable.headerView = nil
-        ignoreTable.rowHeight = 22
-        ignoreTable.dataSource = self
-        ignoreTable.delegate = self
-        scroll.documentView = ignoreTable
-        addSubview(scroll)
-
-        let add = NSButton(title: "添加…", target: self, action: #selector(addIgnoredApp))
-        add.bezelStyle = .rounded
-        add.controlSize = .small
-        add.frame = NSRect(x: W - pad - 58, y: y + listH - 24, width: 58, height: 24)
-        add.autoresizingMask = [.minYMargin, .minXMargin]
-        addSubview(add)
-        let del = NSButton(title: "移除", target: self, action: #selector(removeIgnoredApp))
-        del.bezelStyle = .rounded
-        del.controlSize = .small
-        del.frame = NSRect(x: W - pad - 58, y: y + listH - 52, width: 58, height: 24)
-        del.autoresizingMask = [.minYMargin, .minXMargin]
-        addSubview(del)
+        let ignoreList = AppIgnoreListView(frame: NSRect(x: pad, y: y, width: W - pad * 2, height: listH),
+                                           apps: DockSettings.ignoredApps) { DockSettings.ignoredApps = $0 }
+        ignoreList.autoresizingMask = [.minYMargin, .width]
+        addSubview(ignoreList)
         y -= 32
 
         // 4. 权限
@@ -213,56 +189,4 @@ final class DockPrefsPane: NSView, NSTableViewDataSource, NSTableViewDelegate {
     @objc private func requestAX() { ClipboardController.requestAccessibility() }
 
     @objc private func requestSR() { Permissions.requestScreenRecording() }
-
-    @objc private func addIgnoredApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "添加"
-        guard let w = window else { return }
-        panel.beginSheetModal(for: w) { [weak self] resp in
-            guard resp == .OK, let self = self else { return }
-            for url in panel.urls {
-                if let bid = Bundle(url: url)?.bundleIdentifier, !self.ignored.contains(bid) {
-                    self.ignored.append(bid)
-                }
-            }
-            DockSettings.ignoredApps = self.ignored
-            self.ignoreTable.reloadData()
-        }
-    }
-
-    @objc private func removeIgnoredApp() {
-        let rows = ignoreTable.selectedRowIndexes
-        guard !rows.isEmpty else { NSSound.beep(); return }
-        ignored = ignored.enumerated().filter { !rows.contains($0.offset) }.map(\.element)
-        DockSettings.ignoredApps = ignored
-        ignoreTable.reloadData()
-    }
-
-    // MARK: 列表
-    func numberOfRows(in tableView: NSTableView) -> Int { ignored.count }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let bid = ignored[row]
-        let cell = NSTableCellView(frame: NSRect(x: 0, y: 0, width: tableView.bounds.width, height: 22))
-        let iv = NSImageView(frame: NSRect(x: 4, y: 3, width: 16, height: 16))
-        let tf = NSTextField(labelWithString: "")
-        tf.frame = NSRect(x: 26, y: 3, width: tableView.bounds.width - 30, height: 16)
-        tf.lineBreakMode = .byTruncatingTail
-        tf.autoresizingMask = [.width]
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
-            iv.image = NSWorkspace.shared.icon(forFile: url.path)
-            tf.stringValue = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-            tf.toolTip = bid
-        } else {
-            iv.image = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
-            tf.stringValue = "\(bid)（未安装）"
-            tf.textColor = .secondaryLabelColor
-        }
-        cell.addSubview(iv)
-        cell.addSubview(tf)
-        return cell
-    }
 }

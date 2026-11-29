@@ -245,16 +245,6 @@ final class ContextMenuPrefsPane: NSView {
         return b
     }
 
-    private func check(_ b: NSButton, _ action: Selector, in v: NSView, y: CGFloat, x: CGFloat = 12) {
-        b.target = self
-        b.action = action
-        b.font = NSFont.systemFont(ofSize: 12)
-        b.sizeToFit()
-        b.frame = NSRect(x: x, y: y, width: b.frame.width + 4, height: 18)
-        b.autoresizingMask = [.minYMargin]
-        v.addSubview(b)
-    }
-
     // MARK: 触发方式
 
     private func buildTrigger(_ size: NSSize) -> NSView {
@@ -357,10 +347,10 @@ final class ContextMenuPrefsPane: NSView {
         permTitle.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         place(permTitle, height: 16, gap: 6)
 
-        for (label, state, btn, action) in [
-            (axLabel, "", axButton, #selector(grantAX)),
-            (autoLabel, "", autoButton, #selector(grantAutomation)),
-        ] as [(NSTextField, String, NSButton, Selector)] {
+        for (label, btn, action) in [
+            (axLabel, axButton, #selector(grantAX)),
+            (autoLabel, autoButton, #selector(grantAutomation)),
+        ] as [(NSTextField, NSButton, Selector)] {
             label.font = NSFont.systemFont(ofSize: 12)
             label.stringValue = "检测中…"
             label.lineBreakMode = .byTruncatingTail

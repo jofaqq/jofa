@@ -4,6 +4,16 @@
 
 ---
 
+## [5.4.0] (build 30) — 2026-11-29
+
+### 改进（内部整理，功能不变）
+- **代码审计**：逐个检查源码、资源文件和链接的系统库，没有发现多余文件，也没有调试输出和被注释掉的代码
+- 合并重复代码：剪贴板、程序坞两个设置页里各有一份几乎相同的「忽略的应用」列表（约 80 行），抽成共用的 `AppIgnoreListView`；3 处各写一遍的 AppleScript 转义统一为 `FileOps.appleScriptEscaped`；「在访达中显示」统一走 `FileOps.reveal`
+- 删除无人调用的代码：`ContextProbe.cgCursor()`、`WindowInventory` 的 `uid`、`ContextMenuPrefsPane.check(...)`，以及权限行里没用到的字段（编译警告归零）
+- 验证：全部源码 `-typecheck` 零错误零警告；程序坞、剪贴板两个设置页改动前后离屏渲染逐字节一致
+
+---
+
 ## [5.2.0] (build 29) — 2026-11-29
 
 ### 新增

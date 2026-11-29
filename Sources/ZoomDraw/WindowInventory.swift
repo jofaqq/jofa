@@ -93,7 +93,6 @@ struct WindowInfo {
     /// 前后层级，数值越小越靠前；不在屏上的为 Int.max
     var zIndex: Int
 
-    var uid: String { windowID != 0 ? "w\(windowID)" : "p\(pid)-\(title)-\(Int(frame.minX))-\(Int(frame.minY))" }
     var isOnOtherSpace: Bool { axElement == nil && !isOnCurrentSpace && !isMinimized }
     var displayTitle: String { title.isEmpty ? appName : title }
     var app: NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }

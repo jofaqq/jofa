@@ -745,7 +745,7 @@ final class ShelfGridView: NSView, NSDraggingSource {
     }
     @objc private func ctxReveal() {
         let urls = items.filter { selected.contains($0.id) }.map(\.url)
-        NSWorkspace.shared.activateFileViewerSelecting(urls)
+        FileOps.reveal(urls)
     }
     @objc private func ctxCopy() { copySelectedToPasteboard() }
     @objc private func ctxRemove() { removeSelected() }
