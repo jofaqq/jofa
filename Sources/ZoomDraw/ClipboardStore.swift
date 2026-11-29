@@ -275,9 +275,21 @@ final class ClipboardStore {
         NotificationCenter.default.post(name: .clipboardStateChanged, object: nil)
     }
 
+    // MARK: 临时忽略（右键菜单模拟 ⌘C 读取选中内容时，不把这次读取记进历史）
+
+    private var suppressDepth = 0
+
+    func beginSuppress() { suppressDepth += 1 }
+
+    func endSuppress() {
+        suppressDepth = max(0, suppressDepth - 1)
+        if suppressDepth == 0 { lastChangeCount = NSPasteboard.general.changeCount }
+    }
+
     // MARK: 监听
 
     private func poll() {
+        if suppressDepth > 0 { return }
         if let p = pausedUntil, p <= Date() {
             pausedUntil = nil
             NotificationCenter.default.post(name: .clipboardStateChanged, object: nil)

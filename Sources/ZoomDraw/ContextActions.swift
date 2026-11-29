@@ -1,0 +1,214 @@
+import AppKit
+
+/// 右键菜单的各项动作
+enum ContextActions {
+    private static let fm = FileManager.default
+
+    private static func fail(_ msg: String) {
+        ScreenshotToast.show(msg, duration: 2.4)
+    }
+
+    private static func escaped(_ path: String) -> String {
+        path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    // MARK: 新建
+
+    static func createFile(_ t: ContextTemplate, in dir: URL, info: ContextInfo) {
+        let dst = FileOps.uniqueDestination(t.fileName, in: dir)
+        do {
+            switch t.source {
+            case .builtin:
+                guard let src = Bundle.main.url(forResource: "blank", withExtension: t.builtinKey,
+                                                subdirectory: "Templates") else {
+                    return fail("应用里缺少「\(t.name)」的模板文件")
+                }
+                try fm.copyItem(at: src, to: dst)
+            case .file:
+                try fm.copyItem(at: URL(fileURLWithPath: t.path), to: dst)
+            case .text:
+                try t.text.write(to: dst, atomically: true, encoding: .utf8)
+            }
+            if t.source == .text, t.text.hasPrefix("#!") {
+                try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dst.path)
+            }
+            afterCreate(dst, info: info)
+        } catch {
+            fail("无法新建：\(error.localizedDescription)")
+        }
+    }
+
+    static func createFolder(in dir: URL, info: ContextInfo) {
+        let dst = FileOps.uniqueDestination("新建文件夹", in: dir)
+        do {
+            try fm.createDirectory(at: dst, withIntermediateDirectories: false)
+            afterCreate(dst, info: info)
+        } catch {
+            fail("无法新建：\(error.localizedDescription)")
+        }
+    }
+
+    private static func afterCreate(_ url: URL, info: ContextInfo) {
+        switch ContextMenuSettings.afterCreate {
+        case .open:
+            FileOps.open([url])
+        case .none:
+            ScreenshotToast.show("已新建「\(url.lastPathComponent)」")
+        case .rename:
+            if info.inFinder {
+                selectInFinder(url, attempt: 0)
+            } else {
+                FileOps.reveal([url])
+                ScreenshotToast.show("已新建「\(url.lastPathComponent)」")
+            }
+        }
+    }
+
+    /// 在访达里选中新文件，再按 ⏎ 进入重命名（访达刚创建的文件可能还没被它发现，失败时稍后重试）
+    private static func selectInFinder(_ url: URL, attempt: Int) {
+        let src = "tell application \"Finder\" to select (POSIX file \"\(escaped(url.path))\" as alias)"
+        DispatchQueue.global(qos: .userInitiated).async {
+            var err: NSDictionary?
+            NSAppleScript(source: src)?.executeAndReturnError(&err)
+            DispatchQueue.main.async {
+                if err != nil {
+                    if attempt < 4 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { selectInFinder(url, attempt: attempt + 1) }
+                    } else {
+                        ScreenshotToast.show("已新建「\(url.lastPathComponent)」")
+                    }
+                    return
+                }
+                guard AXIsProcessTrusted() else {
+                    ScreenshotToast.show("已新建「\(url.lastPathComponent)」")
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" {
+                        ContextProbe.postKey(36)   // ⏎：访达里等于重命名
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: 文件
+
+    static func sendTo(_ urls: [URL], folder: URL, move: Bool) {
+        guard fm.fileExists(atPath: folder.path) else { return fail("目录「\(folder.lastPathComponent)」不存在") }
+        let r = FileOps.transfer(urls, to: folder, move: move)
+        if let first = r.errors.first {
+            fail(r.done.isEmpty ? first : "\(first)（另有 \(r.done.count) 项已完成）")
+        } else {
+            ScreenshotToast.show("已\(move ? "移动" : "复制") \(r.done.count) 项到「\(folder.lastPathComponent)」")
+        }
+    }
+
+    enum PathStyle { case full, tilde, name, markdown }
+
+    static func copyPath(_ urls: [URL], style: PathStyle) {
+        let lines = urls.map { u -> String in
+            switch style {
+            case .full: return u.path
+            case .tilde: return (u.path as NSString).abbreviatingWithTildeInPath
+            case .name: return u.lastPathComponent
+            case .markdown: return "[\(u.lastPathComponent)](\(u.absoluteString))"
+            }
+        }
+        FileOps.copyText(lines.joined(separator: "\n"))
+        ScreenshotToast.show(urls.count > 1 ? "已复制 \(urls.count) 个路径" : "已复制路径")
+    }
+
+    static func addToShelf(_ info: ContextInfo) {
+        var n = 0
+        switch info.kind {
+        case .files: n = ShelfStore.shared.addFiles(info.urls)
+        case .text: n = ShelfStore.shared.addText(info.text ?? "") ? 1 : 0
+        case .image: n = info.image.map { ShelfStore.shared.addImage($0) ? 1 : 0 } ?? 0
+        default: break
+        }
+        ShelfController.shared.notifyAdded(n)
+    }
+
+    static func saveToFolder(_ info: ContextInfo, folder: URL) {
+        guard fm.fileExists(atPath: folder.path) else { return fail("目录「\(folder.lastPathComponent)」不存在") }
+        var dst: URL?
+        do {
+            if info.kind == .text, let text = info.text {
+                let name = ShelfStore.safeFileName(from: text, fallback: "文本") + ".txt"
+                dst = FileOps.uniqueDestination(name, in: folder)
+                try text.write(to: dst!, atomically: true, encoding: .utf8)
+            } else if info.kind == .image, let img = info.image,
+                      let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                      let png = rep.representation(using: .png, properties: [:]) {
+                dst = FileOps.uniqueDestination("图片 \(ShelfStore.timestamp()).png", in: folder)
+                try png.write(to: dst!)
+            }
+        } catch {
+            return fail("无法保存：\(error.localizedDescription)")
+        }
+        if let d = dst { ScreenshotToast.show("已保存「\(d.lastPathComponent)」到「\(folder.lastPathComponent)」") }
+    }
+
+    static func copyPlainText(_ info: ContextInfo) {
+        guard let t = info.text else { return }
+        FileOps.copyText(t)
+        ScreenshotToast.show("已复制为纯文本")
+    }
+
+    // MARK: 目录
+
+    static func goto(_ folder: ContextFolder, info: ContextInfo) {
+        guard folder.exists else { return fail("目录「\(folder.name)」不存在") }
+        guard info.finderWindow else {
+            NSWorkspace.shared.open(folder.url)
+            return
+        }
+        let src = "tell application \"Finder\" to set target of front Finder window to (POSIX file \"\(escaped(folder.path))\" as alias)"
+        DispatchQueue.global(qos: .userInitiated).async {
+            var err: NSDictionary?
+            NSAppleScript(source: src)?.executeAndReturnError(&err)
+            if err != nil { DispatchQueue.main.async { NSWorkspace.shared.open(folder.url) } }
+        }
+    }
+
+    static func chooseFolder(message: String, completion: @escaping (URL) -> Void) {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.message = message
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "选择"
+        if panel.runModal() == .OK, let url = panel.url { completion(url) }
+    }
+
+    // MARK: 重命名 / 废纸篓
+
+    static func rename(_ url: URL) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "重命名"
+        alert.informativeText = url.deletingLastPathComponent().path
+        let field = NSTextField(string: url.lastPathComponent)
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "重命名")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            let new = try FileOps.rename(url, to: field.stringValue)
+            ScreenshotToast.show("已重命名为「\(new.lastPathComponent)」")
+        } catch {
+            fail("重命名失败：\(error.localizedDescription)")
+        }
+    }
+
+    static func trash(_ urls: [URL]) {
+        FileOps.trash(urls) { map, err in
+            if let err = err, map.isEmpty { fail("无法移到废纸篓：\(err.localizedDescription)") }
+            else { ScreenshotToast.show("已移到废纸篓 · \(map.count) 项") }
+        }
+    }
+}

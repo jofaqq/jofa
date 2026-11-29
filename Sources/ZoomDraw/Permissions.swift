@@ -68,16 +68,16 @@ enum Permissions {
 
         return [
             PermissionInfo(id: .accessibility, title: "辅助功能", symbol: "accessibility",
-                           features: "选中后自动粘贴（剪贴板历史、文件搜索的 AI 回答）· 程序坞窗口预览 · 窗口切换器（切换 / 关闭 / 最小化窗口）",
-                           impact: "只复制，需要手动按 ⌘V；程序坞预览与窗口切换器无法使用",
+                           features: "选中后自动粘贴（剪贴板历史、文件搜索的 AI 回答）· 程序坞窗口预览 · 窗口切换器（切换 / 关闭 / 最小化窗口）· 右键菜单（拦截右键、读取选中内容）",
+                           impact: "只复制，需要手动按 ⌘V；程序坞预览、窗口切换器与右键菜单无法使用",
                            status: AXIsProcessTrusted() ? .granted : .missing),
             PermissionInfo(id: .screenRecording, title: "屏幕录制", symbol: "record.circle",
                            features: "放大模式 · 截图 · 录屏 · 程序坞预览与窗口切换器里的窗口画面（授权后需要重启 ZoomDraw）",
                            impact: "放大、截图、录屏无法捕获屏幕；窗口预览只显示应用图标",
                            status: screen),
             PermissionInfo(id: .automation, title: "自动化（控制访达）", symbol: "gearshape.2",
-                           features: "文件搜索操作菜单里的「显示简介」",
-                           impact: "只有「显示简介」不能用，改为在访达中显示文件",
+                           features: "右键菜单读取访达的选中项和当前目录、新建后选中文件 · 文件搜索操作菜单里的「显示简介」",
+                           impact: "访达里的右键菜单无法识别选中项；「显示简介」改为在访达中显示文件",
                            status: automation ? .granted : .missing),
             PermissionInfo(id: .pasteboard, title: "剪贴板访问", symbol: "doc.on.clipboard",
                            features: "剪贴板历史读取你复制的内容（仅 macOS 15.4 及以上有此权限项）",
@@ -112,7 +112,10 @@ enum Permissions {
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
     static func requestAccessibility() {
-        guard !AXIsProcessTrusted() else { return }
+        guard !AXIsProcessTrusted() else {
+            ScreenshotToast.show("辅助功能已授权，无需再操作")
+            return
+        }
         if d.bool(forKey: "perm.axRequested") {
             openSettings("Privacy_Accessibility")
         } else {

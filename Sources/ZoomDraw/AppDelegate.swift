@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Permissions.noteLaunchState()
+        // 4.4.0 起「剪贴板存入暂存板」快捷键由右键菜单的「加入暂存板」取代，清掉旧配置
+        UserDefaults.standard.removeObject(forKey: "hotkey.shelfPaste")
         ClipboardSettings.registerDefaults()
         DockSettings.registerDefaults()
         AISettings.registerDefaults()
@@ -35,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShelfController.shared.startup()
         ClipboardStore.shared.startup()
         DockPreviewController.shared.startup()
+        ContextMenuController.shared.startup()
         // 剪贴板 / 文件搜索面板打开期间暂停其他全局快捷键（只保留开关面板的那两个），
         // 否则设成 ⌘1、⌥2 之类的全局快捷键会抢走文件搜索里的 ⌘1–9 快捷搜索 / 剪贴板里的快速粘贴。
         // 注意：回调发出时窗口可能还没显示（isVisible 仍为 false），所以用回调传来的状态
@@ -134,7 +137,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let shelfCount = ShelfStore.shared.count
         let shelfTitle = (shelfCount > 0 ? "暂存板 · \(shelfCount)" : "暂存板") + keySuffix(.shelf)
         menu.addItem(makeItem(shelfTitle, action: #selector(triggerShelf)))
-        menu.addItem(makeItem("粘贴到暂存板" + keySuffix(.shelfPaste), action: #selector(shelfPaste)))
         menu.addItem(.separator())
 
         menu.addItem(makeItem("文件搜索" + keySuffix(.fileSearch), action: #selector(triggerFileSearch)))
@@ -199,7 +201,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .draw:  handler = { [weak self] in self?.triggerDraw() }
             case .shot:  handler = { [weak self] in self?.triggerShot() }
             case .shelf: handler = { [weak self] in self?.triggerShelf() }
-            case .shelfPaste: handler = { [weak self] in self?.shelfPaste() }
             case .clipboard: handler = { [weak self] in self?.triggerClipboard() }
             case .fileSearch: handler = { [weak self] in self?.triggerFileSearch() }
             case .windowSwitcher: handler = { WindowSwitcherController.shared.hotkeyPressed() }
@@ -256,10 +257,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func triggerShelf() {
         ShelfController.shared.toggle()
-    }
-
-    @objc private func shelfPaste() {
-        ShelfController.shared.addFromClipboard()
     }
 
     @objc private func openSwitcher() {

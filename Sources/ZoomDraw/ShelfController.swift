@@ -440,15 +440,14 @@ final class ShelfController {
     }
 
     // MARK: - 外部入口
-    /// 把剪贴板内容加入暂存板（菜单项 / 快捷键用）
-    func addFromClipboard() {
-        let n = ShelfStore.shared.ingest(from: .general)
+    /// 右键菜单把内容加入暂存板后调用：显示暂存板并提示
+    func notifyAdded(_ n: Int) {
         if n > 0 {
             // 已显示就不强抢焦点，避免打断当前输入
             show(auto: !isVisible)
             ScreenshotToast.show("已加入暂存板 · \(n) 项")
         } else {
-            ScreenshotToast.show("剪贴板中没有可暂存的内容")
+            ScreenshotToast.show("未能加入暂存板（内容已失效或已在暂存板中）", duration: 2)
         }
     }
 }

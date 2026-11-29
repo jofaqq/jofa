@@ -113,7 +113,6 @@ final class AboutHelpWindowController: NSWindowController {
                 "\(key(.draw))  开/关 画笔标注",
                 "\(key(.shot))  截图 / 录屏",
                 "\(key(.shelf))  开/关 暂存板",
-                "\(key(.shelfPaste))  剪贴板内容存入暂存板",
                 "\(key(.clipboard))  开/关 剪贴板历史",
                 "\(key(.fileSearch))  开/关 文件搜索",
                 "\(key(.windowSwitcher))  窗口切换器",

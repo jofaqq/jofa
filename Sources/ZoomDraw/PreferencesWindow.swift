@@ -28,7 +28,7 @@ final class PreferencesWindowController: NSWindowController {
         }
     }
 
-    /// 打开并切换到指定标签页（hotkeys / shelf / clipboard / filesearch / dock / websearch / ai / permissions）
+    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / websearch / ai / permissions)
     func show(tab: String) {
         tabView?.selectTabViewItem(withIdentifier: tab)
         show()
@@ -67,6 +67,11 @@ final class PreferencesWindowController: NSWindowController {
         dockItem.label = "程序坞"
         dockItem.view = DockPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
         tabs.addTabViewItem(dockItem)
+
+        let ctxItem = NSTabViewItem(identifier: "contextmenu")
+        ctxItem.label = "右键菜单"
+        ctxItem.view = ContextMenuPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
+        tabs.addTabViewItem(ctxItem)
 
         let webItem = NSTabViewItem(identifier: "websearch")
         webItem.label = "快捷搜索"

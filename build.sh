@@ -3,7 +3,7 @@ set -euo pipefail
 
 APP_NAME="ZoomDraw"
 BUNDLE_ID="com.zoomdraw.app"
-VERSION="4.3.0"
+VERSION="4.4.0"
 ARCH=$(uname -m)
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +34,8 @@ echo "==> 3/5 组装 .app bundle"
 cp "$EXEC_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS/Info.plist"
+# 右键菜单「新建 Word / Excel / PowerPoint」用的空白模板
+cp -R "$ROOT_DIR/Resources/Templates" "$RES_DIR/Templates"
 
 # 生成简易图标（PDF 矢量符号）转 icns（如有 sips & iconutil）
 ICONSET="$DIST_DIR/AppIcon.iconset"

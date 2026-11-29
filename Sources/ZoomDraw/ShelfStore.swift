@@ -199,7 +199,7 @@ final class ShelfStore {
         return nil
     }
 
-    private static func safeFileName(from raw: String, fallback: String) -> String {
+    static func safeFileName(from raw: String, fallback: String) -> String {
         let firstLine = raw.split(whereSeparator: \.isNewline).first.map(String.init) ?? raw
         let cleaned = firstLine.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|"))
             .joined(separator: " ")
@@ -208,7 +208,7 @@ final class ShelfStore {
         return clipped.isEmpty ? fallback : clipped
     }
 
-    private static func timestamp() -> String {
+    static func timestamp() -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         return f.string(from: Date())
