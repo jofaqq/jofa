@@ -27,7 +27,7 @@ enum ContextKind: String {
 
 enum ContextItemID: String, Codable, CaseIterable {
     case newFile, newFolder, gotoFolder, terminal
-    case addToShelf, sendTo, saveToFolder
+    case addToShelf, sendTo, saveToFolder, compress, extract
     case openWith, copyAbsPath, copyPath, reveal, copyText
     case rename, trash
 
@@ -40,6 +40,8 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .addToShelf: return "加入暂存板"
         case .sendTo: return "发送到"
         case .saveToFolder: return "保存到文件夹"
+        case .compress: return "压缩为"
+        case .extract: return "解压"
         case .openWith: return "打开方式"
         case .copyAbsPath: return "复制绝对路径"
         case .copyPath: return "复制路径"
@@ -59,6 +61,8 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .addToShelf: return "tray.and.arrow.down"
         case .sendTo: return "paperplane"
         case .saveToFolder: return "square.and.arrow.down"
+        case .compress: return "doc.zipper"
+        case .extract: return "archivebox"
         case .openWith: return "square.grid.2x2"
         case .copyAbsPath: return "doc.on.doc"
         case .copyPath: return "link"
@@ -76,7 +80,7 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .terminal: return [.blank, .files]
         case .addToShelf: return [.files, .text, .image]
         case .copyAbsPath: return [.blank, .files]
-        case .sendTo, .openWith, .copyPath, .reveal, .rename, .trash: return [.files]
+        case .sendTo, .compress, .extract, .openWith, .copyPath, .reveal, .rename, .trash: return [.files]
         case .saveToFolder: return [.text, .image]
         case .copyText: return [.text]
         }
@@ -87,7 +91,7 @@ enum ContextItemID: String, Codable, CaseIterable {
         switch self {
         case .newFile, .newFolder: return 0
         case .gotoFolder, .terminal: return 1
-        case .addToShelf, .sendTo, .saveToFolder: return 2
+        case .addToShelf, .sendTo, .saveToFolder, .compress, .extract: return 2
         case .openWith, .copyAbsPath, .copyPath, .reveal, .copyText: return 3
         case .rename, .trash: return 4
         }
@@ -105,6 +109,8 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .addToShelf: return "S"
         case .sendTo: return "D"
         case .saveToFolder: return "V"
+        case .compress: return "Z"
+        case .extract: return "U"
         case .openWith: return "O"
         case .copyAbsPath: return "P"
         case .copyPath: return "L"

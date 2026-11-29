@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClipboardSettings.registerDefaults()
         DockSettings.registerDefaults()
         AISettings.registerDefaults()
+        MenuBarSettings.registerDefaults()
         FileSearchSettings.registerDefaults()
         setupStatusItem()
         applyHotkeys()
@@ -34,10 +35,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self,
             selector: #selector(onShelfChanged),
             name: .dockSettingsChanged, object: nil)
+        NotificationCenter.default.addObserver(self,
+            selector: #selector(onShelfChanged),
+            name: .menuBarSettingsChanged, object: nil)
         ShelfController.shared.startup()
         ClipboardStore.shared.startup()
         DockPreviewController.shared.startup()
         ContextMenuController.shared.startup()
+        MenuBarManager.shared.mainStatusItem = statusItem
+        MenuBarManager.shared.startup()
         // 剪贴板 / 文件搜索面板打开期间暂停其他全局快捷键（只保留开关面板的那两个），
         // 否则设成 ⌘1、⌥2 之类的全局快捷键会抢走文件搜索里的 ⌘1–9 快捷搜索 / 剪贴板里的快速粘贴。
         // 注意：回调发出时窗口可能还没显示（isVisible 仍为 false），所以用回调传来的状态
@@ -69,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MenuBarManager.shared.shutdown()
         ClipboardStore.shared.flush()
         AIHistoryStore.shared.flush()
         FileSearchUsage.shared.flush()
@@ -80,7 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusItem() {
+        // 固定自己的位置（最靠右，在菜单栏管理的分隔条右侧），收起图标时不会连同入口一起被藏起来
+        MenuBarSettings.seedPosition("ZoomDraw.main", 0)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.autosaveName = "ZoomDraw.main"
         statusItem.isVisible = true
         updateStatusIcon()
         rebuildMenu()
@@ -174,6 +184,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dockItem = makeItem("程序坞预览" + keySuffix(.dockPreview), action: #selector(toggleDockPreview))
         dockItem.state = DockSettings.previewEnabled ? .on : .off
         menu.addItem(dockItem)
+        if MenuBarSettings.enabled {
+            menu.addItem(makeItem("显示 / 收起菜单栏图标" + keySuffix(.menuBar), action: #selector(toggleMenuBarIcons)))
+        }
+        menu.addItem(.separator())
+        menu.addItem(makeItem("U 盘助手…", action: #selector(openDiskHelper)))
         menu.addItem(.separator())
         menu.addItem(makeItem("偏好设置…", action: #selector(openPrefs), keyEquivalent: ","))
         menu.addItem(makeItem("关于与使用说明", action: #selector(showAboutHelp)))
@@ -205,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .fileSearch: handler = { [weak self] in self?.triggerFileSearch() }
             case .windowSwitcher: handler = { WindowSwitcherController.shared.hotkeyPressed() }
             case .dockPreview: handler = { DockPreviewController.shared.toggleEnabled() }
+            case .menuBar: handler = { MenuBarManager.shared.hotkeyPressed() }
             }
             guard !b.isNone else { continue }
             if let id = hotkeys.register(keyCode: b.keyCode, modifiers: b.modifierFlags, handler: handler) {
@@ -261,6 +277,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSwitcher() {
         WindowSwitcherController.shared.openSticky()
+    }
+
+    @objc private func openDiskHelper() {
+        DiskHelperController.shared.show()
+    }
+
+    @objc private func toggleMenuBarIcons() {
+        MenuBarManager.shared.hotkeyPressed()
     }
 
     @objc private func toggleDockPreview() {

@@ -6,7 +6,7 @@ final class PreferencesWindowController: NSWindowController {
 
     private var rows: [HotkeyAction: HotkeyRecorderField] = [:]
 
-    private static let winSize = NSSize(width: 600, height: 560)
+    private static let winSize = NSSize(width: 680, height: 560)
 
     private convenience init() {
         let win = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesWindowController.winSize),
@@ -28,7 +28,7 @@ final class PreferencesWindowController: NSWindowController {
         }
     }
 
-    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / websearch / ai / permissions)
+    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / menubar / websearch / ai / permissions)
     func show(tab: String) {
         tabView?.selectTabViewItem(withIdentifier: tab)
         show()
@@ -72,6 +72,11 @@ final class PreferencesWindowController: NSWindowController {
         ctxItem.label = "右键菜单"
         ctxItem.view = ContextMenuPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
         tabs.addTabViewItem(ctxItem)
+
+        let menuBarItem = NSTabViewItem(identifier: "menubar")
+        menuBarItem.label = "菜单栏"
+        menuBarItem.view = MenuBarPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
+        tabs.addTabViewItem(menuBarItem)
 
         let webItem = NSTabViewItem(identifier: "websearch")
         webItem.label = "快捷搜索"

@@ -68,11 +68,11 @@ enum Permissions {
 
         return [
             PermissionInfo(id: .accessibility, title: "辅助功能", symbol: "accessibility",
-                           features: "选中后自动粘贴（剪贴板历史、文件搜索的 AI 回答）· 程序坞窗口预览 · 窗口切换器（切换 / 关闭 / 最小化窗口）· 右键菜单（拦截右键、读取选中内容）",
-                           impact: "只复制，需要手动按 ⌘V；程序坞预览、窗口切换器与右键菜单无法使用",
+                           features: "选中后自动粘贴（剪贴板历史、文件搜索的 AI 回答）· 程序坞窗口预览 · 窗口切换器（切换 / 关闭 / 最小化窗口）· 右键菜单（拦截右键、读取选中内容）· 菜单栏管理（一键移动图标）",
+                           impact: "只复制，需要手动按 ⌘V；程序坞预览、窗口切换器与右键菜单无法使用；菜单栏管理不能一键移动图标（仍可按住 ⌘ 手动拖）",
                            status: AXIsProcessTrusted() ? .granted : .missing),
             PermissionInfo(id: .screenRecording, title: "屏幕录制", symbol: "record.circle",
-                           features: "放大模式 · 截图 · 录屏 · 程序坞预览与窗口切换器里的窗口画面（授权后需要重启 ZoomDraw）",
+                           features: "放大模式 · 截图 · 录屏 · 程序坞预览与窗口切换器里的窗口画面 · 菜单栏管理里系统图标的名称（授权后需要重启 ZoomDraw）",
                            impact: "放大、截图、录屏无法捕获屏幕；窗口预览只显示应用图标",
                            status: screen),
             PermissionInfo(id: .automation, title: "自动化（控制访达）", symbol: "gearshape.2",

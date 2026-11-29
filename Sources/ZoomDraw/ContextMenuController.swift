@@ -64,6 +64,8 @@ enum ContextMenuBuilder {
 
         var lastGroup: Int?
         var added = 0
+        var addedItems: [NSMenuItem] = []
+        var submenuHints: [(NSMenuItem, String)] = []
         for cfg in ContextMenuSettings.items where cfg.enabled && cfg.id.contexts.contains(info.kind) {
             guard let item = makeItem(cfg.id, info) else { continue }
             if let g = lastGroup, g != cfg.id.group { menu.addItem(.separator()) }
@@ -73,10 +75,14 @@ enum ContextMenuBuilder {
                 item.keyEquivalent = letter.lowercased()
                 item.keyEquivalentModifierMask = []
                 keys[code] = item
+                // 带子菜单的项，系统不会显示它的 keyEquivalent，只能自己把字母画在右侧
+                if item.submenu != nil { submenuHints.append((item, letter)) }
             }
             menu.addItem(item)
+            addedItems.append(item)
             added += 1
         }
+        showHints(submenuHints, among: addedItems)
         if added == 0 {
             let text = info.kind == .blank ? "此位置无法确定目录，无可用操作" : "没有可用的操作"
             menu.addItem(headerItem(text))
@@ -84,6 +90,20 @@ enum ContextMenuBuilder {
         menu.addItem(.separator())
         menu.addItem(menuItem("显示原生右键菜单", symbol: "cursorarrow.click") { _ in native() })
         return (menu, keys)
+    }
+
+    /// 在带子菜单的项右侧显示字母快捷键，位置对齐到其他项的快捷键那一列
+    private static func showHints(_ hints: [(NSMenuItem, String)], among items: [NSMenuItem]) {
+        guard !hints.isEmpty else { return }
+        let font = NSFont.menuFont(ofSize: 0)
+        let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let ps = NSMutableParagraphStyle()
+        ps.tabStops = [NSTextTab(textAlignment: .right, location: widest + 34)]
+        ps.defaultTabInterval = 0
+        for (item, letter) in hints {
+            item.attributedTitle = NSAttributedString(string: item.title + "\t" + letter,
+                                                       attributes: [.font: font, .paragraphStyle: ps])
+        }
     }
 
     private static func header(for info: ContextInfo) -> String {
@@ -164,6 +184,23 @@ enum ContextMenuBuilder {
             sub.addItem(menuItem("选择其他文件夹…", symbol: "folder.badge.questionmark") { _ in
                 ContextActions.chooseFolder(message: "保存到") { url in ContextActions.saveToFolder(info, folder: url) }
             })
+            return submenuItem(id, sub)
+
+        case .compress:
+            let urls = info.urls
+            guard !urls.isEmpty else { return nil }
+            let sub = NSMenu(); sub.autoenablesItems = false
+            for (i, f) in ArchiveFormat.allCases.enumerated() {
+                sub.addItem(menuItem(f.title, key: i + 1) { _ in ContextActions.compress(urls, format: f) })
+            }
+            return submenuItem(id, sub)
+
+        case .extract:
+            let archives = info.urls.filter { ArchiveCore.isArchive($0) }
+            guard !archives.isEmpty else { return nil }
+            let sub = NSMenu(); sub.autoenablesItems = false
+            sub.addItem(menuItem("解压到同名文件夹", key: 1) { _ in ContextActions.extract(archives, mode: .intoFolder) })
+            sub.addItem(menuItem("解压到当前目录", key: 2) { _ in ContextActions.extract(archives, mode: .here) })
             return submenuItem(id, sub)
 
         case .openWith:
@@ -383,6 +420,7 @@ final class ContextMenuController {
         let s = ContextMenuSettings.self
         guard s.enabled, !busy else { return false }
         let cg = event.location
+        if ContextProbe.isOverDock(at: cg) { return false }   // 程序坞维持系统默认
         guard let hit = ContextProbe.hit(at: cg), !s.isBlocked(bundleID: hit.bundleID) else { return false }
 
         let flags = event.flags

@@ -53,6 +53,7 @@ enum HotkeyAction: String, CaseIterable {
     case fileSearch = "hotkey.fileSearch"
     case windowSwitcher = "hotkey.windowSwitcher"
     case dockPreview = "hotkey.dockPreview"
+    case menuBar = "hotkey.menuBar"
 
     var title: String {
         switch self {
@@ -64,6 +65,7 @@ enum HotkeyAction: String, CaseIterable {
         case .fileSearch: return "文件搜索"
         case .windowSwitcher: return "窗口切换器"
         case .dockPreview: return "开/关 程序坞预览"
+        case .menuBar: return "显示 / 收起菜单栏图标"
         }
     }
 
@@ -85,6 +87,8 @@ enum HotkeyAction: String, CaseIterable {
             return HotkeyBinding(keyCode: 48, modifiers: NSEvent.ModifierFlags.option.rawValue)
         case .dockPreview: // 默认不设置
             return .none
+        case .menuBar: // Option+Command+B
+            return HotkeyBinding(keyCode: 11, modifiers: NSEvent.ModifierFlags([.option, .command]).rawValue)
         }
     }
 }

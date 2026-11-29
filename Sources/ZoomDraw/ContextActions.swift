@@ -156,6 +156,105 @@ enum ContextActions {
         ScreenshotToast.show("已复制为纯文本")
     }
 
+    // MARK: 压缩 / 解压
+
+    /// 弹出密码输入框；confirm 为 true 时要输入两遍（设置密码）。取消返回 nil
+    private static func askPassword(title: String, detail: String, confirm: Bool) -> String? {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        let first = NSSecureTextField(frame: NSRect(x: 0, y: confirm ? 30 : 0, width: 260, height: 24))
+        first.placeholderString = "密码"
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: confirm ? 54 : 24))
+        box.addSubview(first)
+        var second: NSSecureTextField?
+        if confirm {
+            let f = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+            f.placeholderString = "再输入一遍"
+            box.addSubview(f)
+            second = f
+        }
+        alert.accessoryView = box
+        alert.addButton(withTitle: "好")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = first
+        while alert.runModal() == .alertFirstButtonReturn {
+            if first.stringValue.isEmpty { alert.informativeText = "密码不能为空"; continue }
+            if let s = second, s.stringValue != first.stringValue { alert.informativeText = "两次输入的密码不一致"; continue }
+            return first.stringValue
+        }
+        return nil
+    }
+
+    static func compress(_ urls: [URL], format: ArchiveFormat) {
+        var password: String?
+        if format == .zipEncrypted {
+            let name = ArchiveCore.defaultName(for: urls, format: format)
+            guard let pw = askPassword(title: "给「\(name)」设置密码", detail: "使用 AES-256 加密；忘记密码无法找回", confirm: true) else { return }
+            password = pw
+        }
+        ScreenshotToast.show("正在压缩…", duration: 3)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try ArchiveCore.compress(urls, format: format, password: password) }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let out):
+                    let size = (try? out.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }
+                    let sizeText = size.map { "（\(ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file))）" } ?? ""
+                    ScreenshotToast.show("已压缩为「\(out.lastPathComponent)」\(sizeText)", duration: 2.4)
+                case .failure(let e):
+                    fail(e.localizedDescription)
+                }
+            }
+        }
+    }
+
+    static func extract(_ urls: [URL], mode: ArchiveExtractMode) {
+        var queue = urls
+        var results: [URL] = []
+        var failures: [String] = []
+
+        func next() {
+            guard !queue.isEmpty else { return finish() }
+            extractOne(queue.removeFirst(), password: nil, attempt: 0)
+        }
+
+        func finish() {
+            if let f = failures.first {
+                fail(results.isEmpty ? f : "\(f)（另有 \(results.count) 项已完成）")
+            } else if !results.isEmpty {
+                ScreenshotToast.show(results.count == 1 ? "已解压为「\(results[0].lastPathComponent)」" : "已解压 \(results.count) 项", duration: 2.4)
+            }
+        }
+
+        func extractOne(_ archive: URL, password: String?, attempt: Int) {
+            ScreenshotToast.show("正在解压「\(archive.lastPathComponent)」…", duration: 3)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try ArchiveCore.extract(archive, mode: mode, password: password) }
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let placed):
+                        results.append(contentsOf: placed)
+                        next()
+                    case .failure(let error):
+                        let e = error as? ArchiveError
+                        if let e = e, e.kind != .other, attempt < 3 {
+                            let detail = e.kind == .wrongPassword ? "密码不对，请重新输入" : "这个压缩包有密码"
+                            if let pw = askPassword(title: "解压「\(archive.lastPathComponent)」", detail: detail, confirm: false) {
+                                return extractOne(archive, password: pw, attempt: attempt + 1)
+                            }
+                            return next()   // 取消：跳过这个包，不算失败
+                        }
+                        failures.append("「\(archive.lastPathComponent)」\(error.localizedDescription)")
+                        next()
+                    }
+                }
+            }
+        }
+        next()
+    }
+
     // MARK: 目录
 
     static func goto(_ folder: ContextFolder, info: ContextInfo) {

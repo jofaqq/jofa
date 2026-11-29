@@ -84,6 +84,16 @@ enum ContextProbe {
         return nil
     }
 
+    /// 鼠标是否落在程序坞的图标条上。程序坞只有一个盖住整屏的透明窗口，
+    /// 窗口列表分辨不出，所以问程序坞自己：这个坐标下有没有它的界面元素。
+    static func isOverDock(at p: CGPoint) -> Bool {
+        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return false }
+        let app = AXUIElementCreateApplication(dock.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.15)
+        var found: AXUIElement?
+        return AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &found) == .success && found != nil
+    }
+
     // MARK: 合成鼠标事件（带标记，ZoomDraw 自己的事件监听会放行它们）
 
     static let marker: Int64 = 0x5A44_5258
