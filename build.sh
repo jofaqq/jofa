@@ -5,7 +5,7 @@ APP_NAME="Jofa"               # 可执行文件名
 BUNDLE_NAME="Jofa"            # 应用包名（路径里不出现中文；中文名「九法」只在偏好设置和关于页里说明）
 DMG_NAME="Jofa"
 BUNDLE_ID="com.zoomdraw.app"
-VERSION="7.1.1"
+VERSION="8.0.0"
 ARCH=$(uname -m)
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"

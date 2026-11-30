@@ -152,6 +152,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let shelfCount = ShelfStore.shared.count
         let shelfTitle = (shelfCount > 0 ? "暂存板 · \(shelfCount)" : "暂存板") + keySuffix(.shelf)
         menu.addItem(makeItem(shelfTitle, action: #selector(triggerShelf)))
+        if shelfCount > 0 {
+            menu.addItem(makeItem("清空暂存板" + keySuffix(.shelfClear), action: #selector(clearShelf)))
+        }
         menu.addItem(.separator())
 
         menu.addItem(makeItem("文件搜索" + keySuffix(.fileSearch), action: #selector(triggerFileSearch)))
@@ -224,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .draw:  handler = { [weak self] in self?.triggerDraw() }
             case .shot:  handler = { [weak self] in self?.triggerShot() }
             case .shelf: handler = { [weak self] in self?.triggerShelf() }
+            case .shelfClear: handler = { ShelfController.shared.clearAll() }
             case .clipboard: handler = { [weak self] in self?.triggerClipboard() }
             case .fileSearch: handler = { [weak self] in self?.triggerFileSearch() }
             case .windowSwitcher: handler = { WindowSwitcherController.shared.hotkeyPressed() }
@@ -277,6 +281,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shot.stop()
         zoom.stop()
         draw.stop()
+    }
+
+    @objc private func clearShelf() {
+        ShelfController.shared.clearAll()
     }
 
     @objc private func triggerShelf() {

@@ -137,7 +137,7 @@ final class ShelfContentView: ShelfDraggableView {
                                                width: frameRect.width, height: titleBarH))
         titleBar.autoresizingMask = [.width, .minYMargin]
         titleBar.onClose = { [weak self] in self?.onClose?() }
-        titleBar.onClear = { ShelfStore.shared.removeAll() }
+        titleBar.onClear = { ShelfController.shared.clearAll() }
         // 标题栏上的拖动同样转交给控制器做贴边判断
         titleBar.onWindowDragging = { [weak self] in self?.onWindowDragging?() }
         titleBar.onWindowDragEnded = { [weak self] in self?.onWindowDragEnded?() }
@@ -261,8 +261,16 @@ final class ShelfEdgeHandle: NSView {
 
     override func mouseDown(with event: NSEvent) { onClick?() }
 
-    override func mouseEntered(with event: NSEvent) { hover = true }
-    override func mouseExited(with event: NSEvent) { hover = false }
+    override func mouseEntered(with event: NSEvent) {
+        hover = true
+        if let window {
+            ShelfHoverTip.shared.schedule("点击展开暂存板", anchor: window.convertToScreen(convert(bounds, to: nil)))
+        }
+    }
+    override func mouseExited(with event: NSEvent) {
+        hover = false
+        ShelfHoverTip.shared.cancel()
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -273,6 +281,96 @@ final class ShelfEdgeHandle: NSView {
     }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
+// MARK: - 悬停提示
+/// 鼠标在按钮上停留一会儿后弹出的功能名称。
+/// 不用系统的 toolTip：暂存板是不抢焦点的浮窗，应用不在前台时系统提示常常不出现。
+final class ShelfHoverTip {
+    static let shared = ShelfHoverTip()
+
+    private var panel: NSPanel?
+    private var label: NSTextField?
+    private var timer: Timer?
+    private var pending: (text: String, anchor: NSRect)?
+
+    /// 停留多久后显示
+    private let delay: TimeInterval = 0.5
+
+    /// anchor 是按钮在屏幕上的位置
+    func schedule(_ text: String, anchor: NSRect) {
+        cancel()
+        pending = (text, anchor)
+        let t = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.fire() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func cancel() {
+        timer?.invalidate()
+        timer = nil
+        pending = nil
+        panel?.orderOut(nil)
+    }
+
+    private func fire() {
+        timer = nil
+        guard let p = pending else { return }
+        pending = nil
+        // 等待期间鼠标已经移开：不显示
+        guard p.anchor.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) else { return }
+        show(p.text, anchor: p.anchor)
+    }
+
+    private func show(_ text: String, anchor: NSRect) {
+        let panel = self.panel ?? makePanel()
+        guard let label = self.label else { return }
+        label.stringValue = text
+        label.sizeToFit()
+        let size = NSSize(width: label.frame.width + 16, height: label.frame.height + 8)
+        label.frame.origin = NSPoint(x: 8, y: 4)
+        panel.setContentSize(size)
+
+        // 默认放在按钮下方，居中；贴着屏幕边缘时夹回可见区域
+        var origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.minY - size.height - 6)
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)) }) ?? NSScreen.main {
+            let vf = screen.visibleFrame
+            origin.x = max(vf.minX + 4, min(vf.maxX - size.width - 4, origin.x))
+            if origin.y < vf.minY + 4 { origin.y = anchor.maxY + 6 }
+        }
+        panel.setFrameOrigin(origin)
+        panel.orderFrontRegardless()
+    }
+
+    private func makePanel() -> NSPanel {
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 80, height: 24),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.ignoresMouseEvents = true
+        p.level = .statusBar
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        p.isReleasedWhenClosed = false
+
+        let box = NSView(frame: p.contentRect(forFrameRect: p.frame))
+        box.autoresizingMask = [.width, .height]
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 6
+        box.layer?.backgroundColor = NSColor(calibratedWhite: 0.16, alpha: 0.98).cgColor
+        box.layer?.borderWidth = 1
+        box.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
+
+        let l = NSTextField(labelWithString: "")
+        l.font = .systemFont(ofSize: 12)
+        l.textColor = NSColor.white.withAlphaComponent(0.95)
+        l.lineBreakMode = .byClipping
+        box.addSubview(l)
+        p.contentView = box
+        panel = p
+        label = l
+        return p
+    }
 }
 
 // MARK: - 标题栏
@@ -334,6 +432,7 @@ private final class ShelfTitleBar: ShelfDraggableView {
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        ShelfHoverTip.shared.cancel()
         if closeRect.contains(p) { onClose?(); return }
         if clearRect.contains(p) {
             guard itemCount > 0 else { return }
@@ -345,10 +444,30 @@ private final class ShelfTitleBar: ShelfDraggableView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        hover = clearRect.contains(p) ? 0 : (closeRect.contains(p) ? 1 : -1)
-        toolTip = hover == 0 ? "清空暂存板" : (hover == 1 ? "隐藏暂存板" : "拖动可移动窗口")
+        let now = clearRect.contains(p) ? 0 : (closeRect.contains(p) ? 1 : -1)
+        guard now != hover else { return }
+        hover = now
+        guard now >= 0, let window else { ShelfHoverTip.shared.cancel(); return }
+        let rect = now == 0 ? clearRect : closeRect
+        let screenRect = window.convertToScreen(convert(rect, to: nil))
+        ShelfHoverTip.shared.schedule(now == 0 ? clearTipText() : "隐藏暂存板", anchor: screenRect)
     }
-    override func mouseExited(with event: NSEvent) { hover = -1 }
+    override func mouseExited(with event: NSEvent) {
+        hover = -1
+        ShelfHoverTip.shared.cancel()
+    }
+
+    /// 带上当前的清空快捷键，方便记住
+    private func clearTipText() -> String {
+        if itemCount == 0 { return "清空暂存板（暂存板是空的）" }
+        let b = HotkeyConfig.shared.binding(for: .shelfClear)
+        return b.isNone ? "清空暂存板" : "清空暂存板（\(b.displayString)）"
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { ShelfHoverTip.shared.cancel() }
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -676,7 +795,12 @@ final class ShelfGridView: NSView, NSDraggingSource {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 51, 117:   // Delete / Forward Delete
-            removeSelected()
+            // ⌘⌫：不管有没有选中，整个暂存板一键清空
+            if event.modifierFlags.contains(.command) {
+                ShelfController.shared.clearAll()
+            } else {
+                removeSelected()
+            }
             return
         case 49:        // Space → 预览
             if let id = selected.first, let item = items.first(where: { $0.id == id }) {
@@ -735,7 +859,8 @@ final class ShelfGridView: NSView, NSDraggingSource {
         }
         menu.addItem(withTitle: "粘贴到暂存板", action: #selector(ctxPaste), keyEquivalent: "")
         menu.addItem(withTitle: "清理失效条目", action: #selector(ctxPrune), keyEquivalent: "")
-        menu.addItem(withTitle: "清空暂存板", action: #selector(ctxClear), keyEquivalent: "")
+        let clearItem = menu.addItem(withTitle: "清空暂存板", action: #selector(ctxClear), keyEquivalent: "\u{8}")
+        clearItem.keyEquivalentModifierMask = [.command]
         for i in menu.items { i.target = self }
         return menu
     }
@@ -757,7 +882,7 @@ final class ShelfGridView: NSView, NSDraggingSource {
         let n = ShelfStore.shared.pruneMissing()
         ScreenshotToast.show(n > 0 ? "已清理 \(n) 个失效条目" : "没有失效条目")
     }
-    @objc private func ctxClear() { ShelfStore.shared.removeAll() }
+    @objc private func ctxClear() { ShelfController.shared.clearAll() }
 
     // MARK: - 拖入
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

@@ -49,6 +49,7 @@ enum HotkeyAction: String, CaseIterable {
     case draw = "hotkey.draw"
     case shot = "hotkey.shot"
     case shelf = "hotkey.shelf"
+    case shelfClear = "hotkey.shelfClear"
     case clipboard = "hotkey.clipboard"
     case fileSearch = "hotkey.fileSearch"
     case windowSwitcher = "hotkey.windowSwitcher"
@@ -61,6 +62,7 @@ enum HotkeyAction: String, CaseIterable {
         case .draw: return "画笔标注"
         case .shot: return "截图 / 录屏"
         case .shelf: return "暂存板"
+        case .shelfClear: return "一键清空暂存板"
         case .clipboard: return "剪贴板历史"
         case .fileSearch: return "文件搜索"
         case .windowSwitcher: return "窗口切换器"
@@ -79,6 +81,8 @@ enum HotkeyAction: String, CaseIterable {
             return HotkeyBinding(keyCode: 1, modifiers: NSEvent.ModifierFlags.option.rawValue)
         case .shelf: // Option+V
             return HotkeyBinding(keyCode: 9, modifiers: NSEvent.ModifierFlags.option.rawValue)
+        case .shelfClear: // Option+Shift+V
+            return HotkeyBinding(keyCode: 9, modifiers: NSEvent.ModifierFlags([.option, .shift]).rawValue)
         case .clipboard: // Command+\
             return HotkeyBinding(keyCode: 42, modifiers: NSEvent.ModifierFlags.command.rawValue)
         case .fileSearch: // Option+Space

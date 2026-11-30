@@ -469,6 +469,17 @@ final class ShelfController {
     }
 
     // MARK: - 外部入口
+    /// 一键清空：全局快捷键、标题栏按钮、暂存板里的 ⌘⌫、菜单栏菜单都走这里
+    func clearAll() {
+        let n = ShelfStore.shared.count
+        guard n > 0 else {
+            ScreenshotToast.show("暂存板是空的", duration: 1.4)
+            return
+        }
+        ShelfStore.shared.removeAll()
+        ScreenshotToast.show("已清空暂存板 · \(n) 项", duration: 1.6)
+    }
+
     /// 右键菜单把内容加入暂存板后调用：显示暂存板并提示
     func notifyAdded(_ n: Int) {
         if n > 0 {
