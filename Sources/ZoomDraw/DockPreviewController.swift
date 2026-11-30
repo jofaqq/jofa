@@ -86,8 +86,16 @@ final class DockPreviewController: NSObject {
     private func isEligible(_ item: DockWatcher.Item) -> Bool {
         guard DockSettings.previewEnabled, !DockSettings.isStageManagerOn else { return false }
         if let bid = item.bundleID, DockSettings.ignoredApps.contains(bid) { return false }
-        if item.pid == ProcessInfo.processInfo.processIdentifier { return false }
         return true
+    }
+
+    /// 本应用自己的「工具窗口」（预览面板、弹窗、截图遮罩等）不算窗口，只保留正常文档/主窗口
+    private func ownWindowIDs() -> Set<Int> {
+        var ids = Set<Int>()
+        for w in NSApp.windows where w is NSPanel || w.level != .normal {
+            ids.insert(w.windowNumber)
+        }
+        return ids
     }
 
     // MARK: 加载与展示
@@ -97,9 +105,14 @@ final class DockPreviewController: NSObject {
         let includeMin = DockSettings.showMinimized, includeOther = DockSettings.showOtherSpaces
         DispatchQueue.global(qos: .userInitiated).async {
             guard let app = NSRunningApplication(processIdentifier: pid) else { return }
-            let wins = WindowInventory.windows(of: app, includeMinimized: includeMin, includeOtherSpaces: includeOther)
+            var wins = WindowInventory.windows(of: app, includeMinimized: includeMin, includeOtherSpaces: includeOther)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, token == self.loadToken else { return }
+                // 自己的预览面板 / 弹窗不算窗口
+                if pid == ProcessInfo.processInfo.processIdentifier {
+                    let skip = self.ownWindowIDs()
+                    wins.removeAll { skip.contains(Int($0.windowID)) }
+                }
                 let stillHere = DockWatcher.shared.current?.pid == pid
                     || (self.panel.isVisible && self.shownItem?.pid == pid)
                 guard stillHere else { return }
@@ -284,7 +297,7 @@ final class DockPreviewController: NSObject {
     private func startTracking() {
         lastInside = Date()
         pollTimer?.invalidate()
-        let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in self?.poll() }
+        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.poll() }
         RunLoop.main.add(t, forMode: .common)
         pollTimer = t
         if mouseMonitor == nil {
@@ -295,15 +308,21 @@ final class DockPreviewController: NSObject {
         }
     }
 
+    /// 鼠标是否还在「面板 + 图标 + 两者之间的通道」里；不在就立即收起
+    static func hoverZoneContains(_ point: NSPoint, panel: NSRect, icon: NSRect) -> Bool {
+        if panel.insetBy(dx: -4, dy: -4).contains(point) { return true }
+        let iconZone = icon.insetBy(dx: -24, dy: -24)
+        if iconZone.contains(point) { return true }
+        return panel.union(iconZone).insetBy(dx: -2, dy: -2).contains(point)
+    }
+
     private func poll() {
         guard panel.isVisible, let item = shownItem else { return }
         let m = NSEvent.mouseLocation
         let inPanel = panel.frame.insetBy(dx: -4, dy: -4).contains(m)
-        // 图标与面板之间的区域也算在内，避免鼠标从图标移向面板时闪退
-        let zone = panel.frame.union(item.frame).insetBy(dx: -2, dy: -2)
-        if zone.contains(m) || DockWatcher.shared.current?.pid == item.pid {
+        if Self.hoverZoneContains(m, panel: panel.frame, icon: item.frame) {
             lastInside = Date()
-        } else if Date().timeIntervalSince(lastInside) > 0.22 {
+        } else if Date().timeIntervalSince(lastInside) > 0.06 {
             hide(restoreFocus: true)
             return
         }

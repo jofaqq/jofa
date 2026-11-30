@@ -79,6 +79,10 @@ enum FileTransfer {
 
     /// 移到废纸篓（可撤销）
     static func trash(_ urls: [URL]) {
+        let missing = urls.filter { !FileManager.default.fileExists(atPath: $0.path) }
+        if missing.count == urls.count {
+            ScreenshotToast.show(urls.count == 1 ? "「\(urls[0].lastPathComponent)」已经不存在，已从列表移除" : "这些文件已经不存在，已从列表移除", duration: 2.4)
+        }
         let result = FileOperations.trash(urls)
         if !result.moved.isEmpty {
             let moved = result.moved
@@ -98,12 +102,14 @@ enum FileTransfer {
             for url in urls {
                 if task.isCancelled { break }
                 task.setCurrent(url.lastPathComponent)
+                guard FileManager.default.fileExists(atPath: url.path) else { task.itemDone(); continue }
                 do { try FileManager.default.removeItem(at: url) }
                 catch { errors.append("\(url.lastPathComponent)：\(error.localizedDescription)") }
                 task.itemDone()
             }
             DispatchQueue.main.async {
                 TaskCenter.shared.finish(task)
+                RecentsStore.shared.forget(urls)
                 presentErrors(errors)
             }
         }
@@ -136,6 +142,7 @@ enum FileTransfer {
         alert.alertStyle = .warning
         alert.messageText = "部分操作失败"
         alert.informativeText = errors.prefix(8).joined(separator: "\n") + (errors.count > 8 ? "\n…… 共 \(errors.count) 项" : "")
-        alert.runModal()
+        // 用 sheet，别用应用级模态：弹框期间截图 / 放大 / 画笔仍然可用
+        Alerts.show(alert)
     }
 }

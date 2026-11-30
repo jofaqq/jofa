@@ -1,6 +1,6 @@
 # Jofa（九法，原 ZoomDraw）
 
-![version](https://img.shields.io/badge/version-7.0.0-blue) ![platform](https://img.shields.io/badge/platform-macOS%2013%2B-lightgrey) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-7.1.1-blue) ![platform](https://img.shields.io/badge/platform-macOS%2013%2B-lightgrey) ![license](https://img.shields.io/badge/license-MIT-green)
 
 > **一个菜单栏图标，装下十几个常用小工具。免费、开源、不用再一个个找、一个个下。**
 
@@ -195,7 +195,7 @@
 | 场景 | 菜单项 |
 |---|---|
 | 空白处 | 新建文件 ▸ 模板 `N` · 新建文件夹 `F` · 常用目录 ▸（访达窗口跳转）`G` · 在 Shell 中打开当前路径 `T` · 复制绝对路径 `P` |
-| 选中文件 / 文件夹 | 在 Shell 中打开当前路径 `T` · 加入暂存板 `S` · 发送到 ▸（默认移动，按住 `⌥` 改为复制）`D` · 压缩为 ▸ `Z` · 解压 ▸（选中压缩包才出现）`U` · 打开方式 ▸ `O` · 复制绝对路径（含文件名）`P` · 复制路径 ▸（~ 路径 / 文件名 / Markdown 链接）`L` · 在访达中显示 `R` · 重命名 `E` · 移到废纸篓 `X` |
+| 选中文件 / 文件夹 | 在 Shell 中打开当前路径 `T` · 加入暂存板 `S` · 发送到 ▸（默认移动，按住 `⌥` 改为复制；记住最近用过的目录）`M` · 压缩为 ▸ `Z` · 解压 ▸（选中压缩包才出现）`U` · 打开方式 ▸ `O` · 复制绝对路径（含文件名）`P` · 复制路径 ▸（~ 路径 / 文件名 / Markdown 链接）`L` · 在访达中显示 `H` · 重命名 `R` · 移到废纸篓 `D`（在废纸篓里变为「放回原处」`B` 和「立即删除」） |
 | 选中文字 / 图片 | 加入暂存板 `S` · 保存到文件夹 ▸ `V` · 复制为纯文本 `C` |
 
 - **新建文件**：内置 Word / Excel / PowerPoint（空白文件）、文本、Markdown，另有 HTML、Python、Shell、JSON、空白文件（默认未勾选）；可添加文本模板，或选一个已有文件作为模板；新建后可选「选中并进入重命名 / 用默认应用打开 / 不做其他事」
@@ -393,7 +393,7 @@ bash build.sh
 
 产物位于 `dist/`：
 - `ZoomDraw.app` — 应用本体
-- `Jofa-7.0.0.dmg` — 分发镜像
+- `Jofa-7.1.1.dmg` — 分发镜像
 
 ---
 

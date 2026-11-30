@@ -346,14 +346,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ScreenshotToast.show("已清除最近 \(sender.tag) 分钟的记录")
             return
         }
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "清除全部剪贴板历史？"
-        alert.informativeText = "固定的条目会保留。此操作无法撤销。"
-        alert.addButton(withTitle: "清除")
-        alert.addButton(withTitle: "取消")
-        alert.buttons.first?.hasDestructiveAction = true
-        if alert.runModal() == .alertFirstButtonReturn {
+        Alerts.confirm(title: "清除全部剪贴板历史？", message: "固定的条目会保留。此操作无法撤销。",
+                       confirmTitle: "清除", destructive: true) { ok in
+            guard ok else { return }
             ClipboardStore.shared.clear(lastMinutes: nil)
             ScreenshotToast.show("已清除剪贴板历史")
         }

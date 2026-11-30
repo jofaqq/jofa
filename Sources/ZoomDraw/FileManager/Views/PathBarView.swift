@@ -26,6 +26,17 @@ final class PathBarView: NSView {
     func set(url: URL) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
+        // 「最近使用」这类虚拟目录：只显示一个名字
+        if let title = VirtualFolder.title(for: url) {
+            components = [url]
+            let button = NSButton(title: title, target: self, action: #selector(clicked(_:)))
+            button.isBordered = false
+            button.tag = 0
+            button.font = .systemFont(ofSize: 12, weight: .semibold)
+            stack.addArrangedSubview(button)
+            return
+        }
+
         var chain: [URL] = [URL(fileURLWithPath: "/")]
         var path = "/"
         for part in url.standardizedFileURL.pathComponents where part != "/" {

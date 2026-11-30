@@ -30,6 +30,8 @@ enum ContextItemID: String, Codable, CaseIterable {
     case addToShelf, sendTo, saveToFolder, compress, extract
     case openWith, copyAbsPath, copyPath, reveal, copyText
     case rename, trash
+    /// 只在废纸篓里的文件上出现
+    case putBack
     /// 只在 ZoomDraw 自带的文件管理器里出现：访达等其他应用的右键菜单里本来就有拷贝 / 剪切 / 粘贴
     case fmCopy, fmCut, fmPaste
 
@@ -51,6 +53,7 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .copyText: return "复制为纯文本"
         case .rename: return "重命名…"
         case .trash: return "移到废纸篓"
+        case .putBack: return "放回原处"
         case .fmCopy: return "拷贝"
         case .fmCut: return "剪切"
         case .fmPaste: return "粘贴"
@@ -75,6 +78,7 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .copyText: return "textformat"
         case .rename: return "pencil"
         case .trash: return "trash"
+        case .putBack: return "arrow.uturn.backward"
         case .fmCopy: return "doc.on.doc"
         case .fmCut: return "scissors"
         case .fmPaste: return "doc.on.clipboard"
@@ -96,7 +100,7 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .terminal: return [.blank, .files]
         case .addToShelf: return [.files, .text, .image]
         case .copyAbsPath: return [.blank, .files]
-        case .sendTo, .compress, .extract, .openWith, .copyPath, .reveal, .rename, .trash: return [.files]
+        case .sendTo, .compress, .extract, .openWith, .copyPath, .reveal, .rename, .trash, .putBack: return [.files]
         case .saveToFolder: return [.text, .image]
         case .copyText: return [.text]
         case .fmCopy, .fmCut: return [.files]
@@ -112,11 +116,15 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .addToShelf, .sendTo, .saveToFolder, .compress, .extract: return 2
         case .openWith, .copyAbsPath, .copyPath, .reveal, .copyText: return 3
         case .fmCopy, .fmCut, .fmPaste: return 5
-        case .rename, .trash: return 4
+        case .rename, .trash, .putBack: return 4
         }
     }
 
-    var contextsText: String { contexts.map(\.title).joined(separator: "、") + (fileManagerOnly ? "（仅文件管理器）" : "") }
+    var contextsText: String {
+        contexts.map(\.title).joined(separator: "、")
+            + (fileManagerOnly ? "（仅文件管理器）" : "")
+            + (self == .putBack ? "（仅废纸篓里）" : "")
+    }
 
     /// 默认的字母快捷键（弹出菜单后直接按这个键）；同一场景里的菜单项不能重复
     var defaultKey: String {
@@ -126,20 +134,21 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .gotoFolder: return "G"
         case .terminal: return "T"
         case .addToShelf: return "S"
-        case .sendTo: return "D"
+        case .sendTo: return "M"
         case .saveToFolder: return "V"
         case .compress: return "Z"
         case .extract: return "U"
         case .openWith: return "O"
         case .copyAbsPath: return "P"
         case .copyPath: return "L"
-        case .reveal: return "R"
+        case .reveal: return "H"
         case .copyText: return "C"
-        case .rename: return "E"
-        case .trash: return "X"
-        case .fmCopy: return "Y"
-        case .fmCut: return "K"
-        case .fmPaste: return "B"
+        case .rename: return "R"
+        case .trash: return "D"
+        case .putBack: return "B"
+        case .fmCopy: return "C"
+        case .fmCut: return "X"
+        case .fmPaste: return "V"
         }
     }
 }
@@ -389,6 +398,33 @@ enum ContextMenuSettings {
     static var folders: [ContextFolder] {
         get { load([ContextFolder].self, "ctx.folders") ?? ContextFolder.presets }
         set { save(newValue, "ctx.folders") }
+    }
+
+    // 发送到：最近用过的目标目录（不需要额外配置空间，选过就记住）
+    private static let recentSendKey = "ctx.recentSendTargets"
+
+    static var recentSendPaths: [String] {
+        get { d.stringArray(forKey: recentSendKey) ?? [] }
+        set { d.set(Array(newValue.prefix(8)), forKey: recentSendKey) }
+    }
+
+    static func rememberSendTarget(_ folder: URL) {
+        let path = folder.standardizedFileURL.path
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        var list = recentSendPaths.filter { $0 != path }
+        list.insert(path, at: 0)
+        recentSendPaths = list
+    }
+
+    /// 最近用过、但还不在「常用目录」里的目标
+    static func recentSendTargets(excluding known: [String], limit: Int = 4) -> [ContextFolder] {
+        recentSendPaths
+            .filter { path in !known.contains(path) }
+            .prefix(limit)
+            .compactMap { path in
+                guard FileManager.default.fileExists(atPath: path) else { return nil }
+                return ContextFolder(name: FileManager.default.displayName(atPath: path), path: path)
+            }
     }
 
     private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {

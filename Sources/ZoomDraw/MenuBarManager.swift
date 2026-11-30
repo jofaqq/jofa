@@ -32,7 +32,7 @@ enum MenuBarSettings {
         set { d.set(newValue, forKey: "menubar.autoRehide"); post() }
     }
     static var rehideInterval: Double {
-        get { max(3, d.double(forKey: "menubar.rehideInterval")) }
+        get { max(0.5, d.double(forKey: "menubar.rehideInterval")) }
         set { d.set(newValue, forKey: "menubar.rehideInterval"); post() }
     }
     static var showOnHover: Bool {

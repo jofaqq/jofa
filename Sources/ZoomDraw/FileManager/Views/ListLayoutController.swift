@@ -263,7 +263,11 @@ final class ListLayoutController: NSViewController, FileLayout, NSOutlineViewDat
     }
 
     @objc private func doubleClicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
+        // 双击空白处：回到上一级
+        guard let node = outline.item(atRow: outline.clickedRow) as? Node else {
+            host?.goUp()
+            return
+        }
         host?.open(node.item)
     }
 

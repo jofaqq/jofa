@@ -191,6 +191,36 @@ enum ContextProbe {
         up?.post(tap: .cgSessionEventTap)
     }
 
+    /// 发给正在弹出的菜单的方向键。
+    /// 菜单跟踪期间主队列的 async 不会执行，所以必须同步投进应用自己的事件队列（不需要任何系统权限）
+    static func postMenuKey(_ arrow: MenuArrow) {
+        for down in [true, false] {
+            guard let e = NSEvent.keyEvent(
+                with: down ? .keyDown : .keyUp, location: .zero, modifierFlags: [.numericPad, .function],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                characters: arrow.character, charactersIgnoringModifiers: arrow.character,
+                isARepeat: false, keyCode: arrow.keyCode) else { continue }
+            NSApp.postEvent(e, atStart: false)
+        }
+    }
+
+    enum MenuArrow {
+        case up, down, left, right
+        var keyCode: UInt16 {
+            switch self { case .left: return 123; case .right: return 124; case .down: return 125; case .up: return 126 }
+        }
+        var character: String {
+            let f: Int
+            switch self {
+            case .left: f = NSLeftArrowFunctionKey
+            case .right: f = NSRightArrowFunctionKey
+            case .down: f = NSDownArrowFunctionKey
+            case .up: f = NSUpArrowFunctionKey
+            }
+            return String(UnicodeScalar(UInt32(f))!)
+        }
+    }
+
     // MARK: 访达
 
     private static let finderScript = """

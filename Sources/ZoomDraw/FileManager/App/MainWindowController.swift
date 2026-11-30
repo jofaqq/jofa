@@ -36,6 +36,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
     init(session: SessionState?, startURL: URL?) {
         func urls(_ state: PaneState?) -> [URL] {
             (state?.tabs ?? []).map { URL(fileURLWithPath: $0) }.filter {
+                if VirtualFolder.isVirtual($0) { return true }
                 var isDir: ObjCBool = false
                 return FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDir) && isDir.boolValue
             }
@@ -196,8 +197,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
     /// 窗口标题、侧边栏选中、工具栏、搜索框、窗格高亮全部跟随活动窗格
     private func syncAll() {
         let folder = activeFolder
-        window?.title = FileManager.default.displayName(atPath: folder.currentURL.path)
-        window?.representedURL = folder.currentURL
+        window?.title = VirtualFolder.title(for: folder.currentURL)
+            ?? FileManager.default.displayName(atPath: folder.currentURL.path)
+        window?.representedURL = VirtualFolder.isVirtual(folder.currentURL) ? nil : folder.currentURL
         sidebar.select(url: folder.currentURL)
         left.isActive = dual && activePane === left
         right.isActive = dual && activePane === right
@@ -318,19 +320,12 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
     @objc func openSelection(_ sender: Any?) { activeFolder.openSelection() }
 
     @objc func goToFolder(_ sender: Any?) {
-        let alert = NSAlert()
-        alert.messageText = "前往文件夹"
-        alert.informativeText = "输入路径，例如 ~/Documents 或 /Applications"
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        field.stringValue = activeFolder.currentURL.path
-        alert.accessoryView = field
-        alert.addButton(withTitle: "前往")
-        alert.addButton(withTitle: "取消")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let path = (field.stringValue.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
-        activeFolder.navigate(to: URL(fileURLWithPath: path))
+        Alerts.prompt(title: "前往文件夹", message: "输入路径，例如 ~/Documents 或 /Applications",
+                      value: activeFolder.currentURL.path, button: "前往") { text in
+            guard let text else { return }
+            let path = (text.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+            self.activeFolder.navigate(to: URL(fileURLWithPath: path))
+        }
     }
 
     // MARK: - 视图

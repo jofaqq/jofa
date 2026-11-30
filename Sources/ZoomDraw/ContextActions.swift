@@ -94,6 +94,7 @@ enum ContextActions {
 
     static func sendTo(_ urls: [URL], folder: URL, move: Bool, via manager: FolderViewController? = nil) {
         guard fm.fileExists(atPath: folder.path) else { return fail("目录「\(folder.lastPathComponent)」不存在") }
+        ContextMenuSettings.rememberSendTarget(folder)
         if let manager {
             manager.sendFromContextMenu(urls, to: folder, move: move)
             return
@@ -104,6 +105,11 @@ enum ContextActions {
         } else {
             ScreenshotToast.show("已\(move ? "移动" : "复制") \(r.done.count) 项到「\(folder.lastPathComponent)」")
         }
+    }
+
+    /// 打开偏好设置里的「常用目录」管理
+    static func editFolders() {
+        PreferencesWindowController.shared.show(tab: "contextmenu")
     }
 
     enum PathStyle { case full, tilde, name, markdown }
@@ -295,22 +301,44 @@ enum ContextActions {
             manager.renameInPlace(url)
             return
         }
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "重命名"
-        alert.informativeText = url.deletingLastPathComponent().path
-        let field = NSTextField(string: url.lastPathComponent)
-        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
-        alert.accessoryView = field
-        alert.addButton(withTitle: "重命名")
-        alert.addButton(withTitle: "取消")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        do {
-            let new = try FileOps.rename(url, to: field.stringValue)
-            ScreenshotToast.show("已重命名为「\(new.lastPathComponent)」")
-        } catch {
-            fail("重命名失败：\(error.localizedDescription)")
+        Alerts.prompt(title: "重命名", message: url.deletingLastPathComponent().path,
+                      value: url.lastPathComponent, button: "重命名") { name in
+            guard let name else { return }
+            do {
+                let new = try FileOps.rename(url, to: name)
+                ScreenshotToast.show("已重命名为「\(new.lastPathComponent)」")
+            } catch {
+                fail("重命名失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    static func putBack(_ urls: [URL], via manager: FolderViewController? = nil) {
+        if let manager {
+            manager.putBackFromContextMenu(urls)
+            return
+        }
+        let result = TrashRestore.putBack(urls)
+        if !result.errors.isEmpty { fail(result.errors.joined(separator: "\n")) }
+        else { ScreenshotToast.show("已放回原处 · \(urls.count) 项") }
+    }
+
+    /// 废纸篓里的东西：永久删除（先确认）
+    static func deleteForever(_ urls: [URL], via manager: FolderViewController? = nil) {
+        if let manager {
+            manager.deleteImmediately(nil)
+            return
+        }
+        let name = urls.count == 1 ? urls[0].lastPathComponent : "这 \(urls.count) 项"
+        Alerts.confirm(title: "要立即删除「\(name)」吗？",
+                       message: "此操作无法撤销。", confirmTitle: "删除", destructive: true) { ok in
+            guard ok else { return }
+            var errors: [String] = []
+            for u in urls {
+                do { try FileManager.default.removeItem(at: u) }
+                catch { errors.append("\(u.lastPathComponent)：\(error.localizedDescription)") }
+            }
+            if errors.isEmpty { ScreenshotToast.show("已删除 · \(urls.count) 项") } else { fail(errors.joined(separator: "\n")) }
         }
     }
 

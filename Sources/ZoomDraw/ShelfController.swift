@@ -16,6 +16,10 @@ final class ShelfController {
     private var window: ShelfWindow?
     private var dragMonitor: Any?
     private var dragUpMonitor: Any?
+    /// 轮询兜底：全局事件监听看不到本应用自己窗口里发起的拖拽（比如从内置文件管理器拖文件），
+    /// 所以再按「拖拽面板变化 + 鼠标左键按下」判断一次
+    private var dragPollTimer: Timer?
+    private var pollMousePressed = false
 
     /// 是否由「拖拽自动唤出」显示（这种情况下拖拽结束后会自动隐藏）
     private var autoShown = false
@@ -143,6 +147,15 @@ final class ShelfController {
 
     func hide() {
         saveFrame()
+        // 收起在屏幕边缘时被关掉：把窗口放回完整可见的位置并清掉收起状态，
+        // 否则之后拖拽时仍按「收起」处理，要鼠标贴到那条边才会出来，看上去就是不弹了
+        if isCollapsed, let w = window {
+            collapsedEdge = nil
+            w.shelfView.collapsedEdge = nil
+            w.hasShadow = true
+            w.allowsOffscreen = false
+            w.setFrame(ShelfWindow.reachableFrame(snappedFrame ?? w.frame), display: false)
+        }
         window?.orderOut(nil)
         autoShown = false
         cancelScheduledHide()
@@ -361,7 +374,13 @@ final class ShelfController {
     private func refreshDragMonitor() {
         if let m = dragMonitor { NSEvent.removeMonitor(m); dragMonitor = nil }
         if let m = dragUpMonitor { NSEvent.removeMonitor(m); dragUpMonitor = nil }
+        dragPollTimer?.invalidate(); dragPollTimer = nil
+        pollMousePressed = false
         guard Self.autoShowOnDrag else { return }
+
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.pollDrag() }
+        RunLoop.main.add(timer, forMode: .common)   // 拖拽进行中主循环处于跟踪模式，需要 common 模式才会触发
+        dragPollTimer = timer
 
         // 鼠标事件的全局监听无需辅助功能权限
         dragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
@@ -370,6 +389,16 @@ final class ShelfController {
         dragUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
             self?.handleGlobalDragEnd()
         }
+    }
+
+    private func pollDrag() {
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0
+        if pressed {
+            handleGlobalDrag()
+        } else if pollMousePressed, activeDragSession {
+            handleGlobalDragEnd()   // 全局监听已处理过的（会话已清零）不再重复
+        }
+        pollMousePressed = pressed
     }
 
     private func handleGlobalDrag() {

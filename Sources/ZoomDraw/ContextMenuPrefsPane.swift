@@ -206,12 +206,25 @@ final class ContextMenuPrefsPane: NSView {
             ("templates", "新建模板", buildTemplates(size)),
             ("folders", "常用目录", buildFolders(size)),
         ] as [(String, String, NSView)] {
+            Self.pinToTop(view)
             let t = NSTabViewItem(identifier: id)
             t.label = title
             t.view = view
             tabs.addTabViewItem(t)
         }
         addSubview(tabs)
+    }
+
+    /// 偏好设置窗口的高度会随屏幕变化（换显示器、重新打开时重新适配）。
+    /// 这些页面是自上而下排版的：说明文字、按钮贴顶，列表却贴底，窗口一变高低就会互相压住。
+    /// 这里让上半部分的所有控件统一贴顶，相对位置就不会变；只有页面底部的提示（如「已启用 N 个模板」）贴底。
+    private static func pinToTop(_ page: NSView) {
+        for sub in page.subviews where sub.frame.minY > 40 && !sub.autoresizingMask.contains(.height) {
+            var mask = sub.autoresizingMask
+            mask.insert(.minYMargin)
+            mask.remove(.maxYMargin)
+            sub.autoresizingMask = mask
+        }
     }
 
     private func pane(_ size: NSSize) -> NSView {

@@ -51,6 +51,25 @@ extension FolderViewController {
         reload()
     }
 
+    /// 放回原处：把废纸篓里选中的项目送回原来的文件夹（可撤销）
+    func putBackFromContextMenu(_ urls: [URL]) {
+        let result = TrashRestore.putBack(urls)
+        if !result.restored.isEmpty {
+            let restored = result.restored
+            UndoStack.shared.push("放回原处") { UndoStack.moveBack(restored.map { (from: $0.from, to: $0.to) }) }
+        }
+        if result.errors.isEmpty {
+            ScreenshotToast.show("已放回原处 · \(urls.count) 项")
+        } else {
+            FileTransfer.presentErrors(result.errors)
+        }
+        reload()
+    }
+
+    @objc func putBackSelection(_ sender: Any?) {
+        putBackFromContextMenu(selectedURLs)
+    }
+
     /// 发送到：走带进度、冲突处理、撤销的传输引擎
     func sendFromContextMenu(_ urls: [URL], to folder: URL, move: Bool) {
         FileTransfer.run(urls: urls, to: folder, move: move)

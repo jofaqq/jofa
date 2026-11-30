@@ -60,7 +60,7 @@ enum TransferEngine {
 
                 if move {
                     if sameVolume(job.source, job.destination.deletingLastPathComponent()) {
-                        try fm.moveItem(at: job.source, to: job.destination)
+                        try FileOps.moveItem(from: job.source, to: job.destination)
                     } else {
                         try copyTree(job.source, to: job.destination, task: task)
                         try fm.removeItem(at: job.source)
@@ -76,7 +76,7 @@ enum TransferEngine {
                 if let trashedExisting { _ = UndoStack.restore([trashedExisting]) }
                 break
             } catch {
-                result.errors.append("\(job.source.lastPathComponent)：\(error.localizedDescription)")
+                result.errors.append("\(job.source.lastPathComponent)：\(FileOps.describe(error, from: job.source, to: job.destination))")
                 if let trashedExisting { _ = UndoStack.restore([trashedExisting]) }
             }
             task.itemDone()

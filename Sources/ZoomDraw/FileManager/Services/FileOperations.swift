@@ -45,6 +45,8 @@ enum FileOperations {
         var errors: [String] = []
         var moved: [(original: URL, trashed: URL)] = []
         for url in urls {
+            // 已经不在了（比如「最近使用」里的旧记录）：没什么可删的，不算失败
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
             do {
                 var result: NSURL?
                 try FileManager.default.trashItem(at: url, resultingItemURL: &result)
@@ -53,6 +55,8 @@ enum FileOperations {
                 errors.append("\(url.lastPathComponent)：\(error.localizedDescription)")
             }
         }
+        TrashRestore.record(moved)
+        RecentsStore.shared.forget(urls)
         return (errors, moved)
     }
 

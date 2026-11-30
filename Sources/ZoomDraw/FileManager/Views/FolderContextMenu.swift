@@ -52,7 +52,12 @@ extension FolderViewController {
         menu.addItem(.separator())
 
         add("重命名", #selector(renameSelection(_:)))
-        add("移到废纸篓", #selector(moveToTrash(_:)))
+        if urls.allSatisfy(TrashLocation.contains) {
+            add("放回原处", #selector(putBackSelection(_:)))
+            add("立即删除…", #selector(deleteImmediately(_:)))
+        } else {
+            add("移到废纸篓", #selector(moveToTrash(_:)))
+        }
         menu.addItem(.separator())
 
         menu.addItem(NSSharingServicePicker(items: urls).standardShareMenuItem)

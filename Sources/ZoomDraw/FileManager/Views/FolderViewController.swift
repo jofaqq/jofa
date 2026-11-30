@@ -168,7 +168,14 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
         updateSpace()
         reload()
         watcher = DirectoryWatcher(url: currentURL) { [weak self] in self?.reload() }
+        // 「最近使用」是应用自己给的列表，系统索引刷新后重新载入
+        NotificationCenter.default.addObserver(forName: .recentsUpdated, object: nil, queue: .main) { [weak self] _ in
+            guard let self, VirtualFolder.isVirtual(self.currentURL) else { return }
+            self.reload()
+        }
     }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     func focus() {
         guard let target = layoutController?.focusView else { return }
@@ -296,8 +303,10 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
     // MARK: - 导航
 
     func navigate(to url: URL, recordHistory: Bool = true) {
+        let isVirtual = VirtualFolder.isVirtual(url)
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+        let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+        guard isVirtual || exists else {
             NSSound.beep()
             return
         }
@@ -309,7 +318,8 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
         settings = ViewStateStore.shared.settings(for: target)
         allItems = []
         items = []
-        watcher = DirectoryWatcher(url: target) { [weak self] in self?.reload() }
+        watcher = isVirtual ? nil : DirectoryWatcher(url: target) { [weak self] in self?.reload() }
+        if isVirtual { RecentsStore.shared.refreshIfNeeded(force: true) }
 
         if isViewLoaded {
             pathBar.set(url: target)
@@ -338,6 +348,10 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
     }
 
     func goUp() {
+        if VirtualFolder.isVirtual(currentURL) {
+            navigate(to: FileManager.default.homeDirectoryForCurrentUser)
+            return
+        }
         guard currentURL.path != "/" else { return }
         pendingSelect = [currentURL]
         navigate(to: currentURL.deletingLastPathComponent())
@@ -515,6 +529,10 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
     // MARK: - 状态栏
 
     private func updateSpace() {
+        guard !VirtualFolder.isVirtual(currentURL) else {
+            spaceLabel.stringValue = ""
+            return
+        }
         let values = try? currentURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         if let free = values?.volumeAvailableCapacityForImportantUsage {
             spaceLabel.stringValue = "可用 \(Self.byteFormatter.string(fromByteCount: free))"
@@ -637,6 +655,11 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
     @objc func moveToTrash(_ sender: Any?) {
         let urls = selectedURLs
         guard !urls.isEmpty else { return }
+        // 已经在废纸篓里：这一次就是永久删除
+        if urls.allSatisfy(TrashLocation.contains) {
+            deleteImmediately(sender)
+            return
+        }
         if let first = urls.first { pendingSelectIndex = items.firstIndex { samePath($0.url, first) } }
         FileTransfer.trash(urls)
         reload()
@@ -645,14 +668,13 @@ final class FolderViewController: NSViewController, NSMenuItemValidation, QLPrev
     @objc func deleteImmediately(_ sender: Any?) {
         let urls = selectedURLs
         guard !urls.isEmpty else { return }
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = urls.count == 1 ? "要立即删除“\(urls[0].lastPathComponent)”吗？" : "要立即删除这 \(urls.count) 项吗？"
-        alert.informativeText = "此操作无法撤销，文件不会进入废纸篓。"
-        alert.addButton(withTitle: "删除")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        FileTransfer.delete(urls)
+        let name = urls.count == 1 ? urls[0].lastPathComponent : "这 \(urls.count) 项"
+        Alerts.confirm(title: "要立即删除「\(name)」吗？",
+                       message: "此操作无法撤销，文件不会进入废纸篓。",
+                       confirmTitle: "删除", destructive: true) { ok in
+            guard ok else { return }
+            FileTransfer.delete(urls)
+        }
     }
 
     @objc func renameSelection(_ sender: Any?) {

@@ -160,16 +160,32 @@ enum ContextMenuBuilder {
             let moveDefault = ContextMenuSettings.sendToMove
             let sub = NSMenu(); sub.autoenablesItems = false
             sub.addItem(headerItem(moveDefault ? "移动到…（按住 ⌥ 改为复制）" : "复制到…（按住 ⌥ 改为移动）"))
-            for (i, f) in folders.enumerated() {
-                sub.addItem(menuItem(f.name, key: i + 1, enabled: f.exists, icon: folderIcon(f.path)) { opt in
+
+            var number = 1
+            func addTarget(_ f: ContextFolder) {
+                let key = number <= 9 ? number : nil
+                number += 1
+                sub.addItem(menuItem(f.name, key: key, enabled: f.exists, icon: folderIcon(f.path)) { opt in
                     ContextActions.sendTo(info.urls, folder: f.url, move: moveDefault != opt, via: info.fileManager)
                 })
             }
+
+            let recents = ContextMenuSettings.recentSendTargets(excluding: folders.map(\.path))
+            if !recents.isEmpty {
+                sub.addItem(headerItem("最近使用"))
+                recents.forEach(addTarget)
+                sub.addItem(headerItem("常用目录"))
+            }
+            folders.forEach(addTarget)
+
             sub.addItem(.separator())
             sub.addItem(menuItem("选择其他文件夹…", symbol: "folder.badge.questionmark") { opt in
                 ContextActions.chooseFolder(message: moveDefault ? "移动到" : "复制到") { url in
                     ContextActions.sendTo(info.urls, folder: url, move: moveDefault != opt, via: info.fileManager)
                 }
+            })
+            sub.addItem(menuItem("管理常用目录…", symbol: "gearshape") { _ in
+                ContextActions.editFolders()
             })
             return submenuItem(id, sub)
 
@@ -246,7 +262,19 @@ enum ContextMenuBuilder {
 
         case .trash:
             let urls = info.urls
+            guard !urls.isEmpty else { return nil }
+            // 已经在废纸篓里：再「移到废纸篓」没有意义，这一项变成「立即删除」
+            if urls.allSatisfy(TrashLocation.contains) {
+                return menuItem("立即删除…", symbol: "trash.slash") { _ in
+                    ContextActions.deleteForever(urls, via: info.fileManager)
+                }
+            }
             return menuItem(id.title, symbol: id.symbol) { _ in ContextActions.trash(urls, via: info.fileManager) }
+
+        case .putBack:
+            let urls = info.urls
+            guard !urls.isEmpty, urls.allSatisfy(TrashLocation.contains) else { return nil }
+            return menuItem(id.title, symbol: id.symbol) { _ in ContextActions.putBack(urls, via: info.fileManager) }
 
         case .fmCopy:
             guard let manager = info.fileManager else { return nil }
@@ -529,13 +557,8 @@ final class ContextMenuController {
         busy = false
 
         guard let chosen = session.chosen else { return }
-        DispatchQueue.main.async { [weak self] in
-            let item = chosen.item
-            if let sub = item.submenu {
-                // 按字母选中了带子菜单的项：把它的子菜单直接弹出来，之后用数字键选
-                item.submenu = nil
-                self?.runMenu(sub, keys: [:], at: point)
-            } else if let a = item.representedObject as? MenuAction {
+        DispatchQueue.main.async {
+            if let a = chosen.item.representedObject as? MenuAction {
                 a.block(chosen.option)
             }
         }
@@ -581,7 +604,9 @@ final class ContextMenuSession: NSObject, NSMenuDelegate {
         for i in m.items { if let s = i.submenu { install(s) } }
     }
 
-    func menuWillOpen(_ menu: NSMenu) { active = menu }
+    func menuWillOpen(_ menu: NSMenu) {
+        active = menu
+    }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
         if item != nil { active = menu }
@@ -596,6 +621,14 @@ final class ContextMenuSession: NSObject, NSMenuDelegate {
         if flags.contains(.maskCommand) || flags.contains(.maskControl) { return false }
         let option = flags.contains(.maskAlternate)
 
+        // Esc：子菜单展开时只退回父菜单（系统默认会把整棵菜单一起收掉）；在最外层才真正关闭
+        if code == 53 {
+            guard active !== root else { return false }
+            ContextLog.write("Esc：退回上一层菜单")
+            ContextProbe.postMenuKey(.left)
+            return true
+        }
+
         if let digit = ContextMenuSettings.digitCodes[code] {
             // 数字一律由我们处理（即使这一层没有对应项），否则系统会在所有子菜单里找第一个同名快捷键
             if let item = active.items.first(where: { $0.tag == digit && $0.isEnabled }) {
@@ -606,16 +639,56 @@ final class ContextMenuSession: NSObject, NSMenuDelegate {
             return true
         }
         if let item = keys[code], item.isEnabled || item.submenu != nil {
-            choose(item, option: option)
+            // 子菜单展开时，字母键只对它自己那层有效（否则会误开另一个子菜单）
+            guard item.menu === active else { return false }
+            // 带子菜单的项：让系统像鼠标悬停那样展开，父菜单保持显示
+            if let sub = item.submenu, item.isEnabled, sub.items.contains(where: { $0.isEnabled }) {
+                openSubmenu(of: item, in: active)
+            } else {
+                choose(item, option: option)
+            }
             return true
         }
         return false
+    }
+
+    /// 用方向键把高亮移到这一项，再按 →：由菜单自己展开子菜单（父菜单不消失，Esc 自然回退）
+    private func openSubmenu(of item: NSMenuItem, in menu: NSMenu) {
+        guard let target = menu.items.firstIndex(of: item) else { return }
+        let enabled = menu.items.enumerated()
+            .filter { !$0.element.isSeparatorItem && $0.element.isEnabled }
+            .map(\.offset)
+        guard let targetPos = enabled.firstIndex(of: target) else { return }
+
+        let currentPos: Int
+        if let hi = menu.highlightedItem, let idx = menu.items.firstIndex(of: hi),
+           let pos = enabled.firstIndex(of: idx) {
+            currentPos = pos
+        } else {
+            currentPos = -1
+        }
+
+        var downs = 0, ups = 0
+        if currentPos < 0 {
+            downs = targetPos + 1      // 第一次 ↓ 选中第一项
+        } else if targetPos > currentPos {
+            downs = targetPos - currentPos
+        } else {
+            ups = currentPos - targetPos
+        }
+
+        ContextLog.write("展开子菜单：\(item.title)")
+        for _ in 0..<ups { ContextProbe.postMenuKey(.up) }
+        for _ in 0..<downs { ContextProbe.postMenuKey(.down) }
+        ContextProbe.postMenuKey(.right)
     }
 
     private func choose(_ item: NSMenuItem, option: Bool) {
         guard chosen == nil else { return }
         ContextLog.write("键盘选择：\(item.title)")
         chosen = (item, option)
+        // 子菜单展开时先从里往外收，再收根菜单，确保整棵菜单都关掉
+        active.cancelTracking()
         root.cancelTracking()
     }
 }
@@ -666,6 +739,8 @@ private final class MenuKeyTap {
             if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
             return pass
         }
+        // 自己发出的方向键：交给菜单处理，不能吞掉
+        if event.getIntegerValueField(.eventSourceUserData) == ContextProbe.marker { return pass }
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .keyDown {
             if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return swallowed.contains(code) ? nil : pass }

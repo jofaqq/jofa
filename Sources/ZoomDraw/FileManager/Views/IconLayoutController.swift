@@ -3,6 +3,8 @@ import AppKit
 final class FileCollectionView: NSCollectionView {
     weak var host: FolderViewController?
     var onDoubleClick: ((IndexPath) -> Void)?
+    /// 双击空白处（没有图标的位置）
+    var onDoubleClickBackground: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
         if host?.handleKeyDown(event) == true { return }
@@ -23,7 +25,11 @@ final class FileCollectionView: NSCollectionView {
         super.mouseDown(with: event)
         guard event.clickCount == 2 else { return }
         let point = convert(event.locationInWindow, from: nil)
-        if let indexPath = indexPathForItem(at: point) { onDoubleClick?(indexPath) }
+        if let indexPath = indexPathForItem(at: point) {
+            onDoubleClick?(indexPath)
+        } else {
+            onDoubleClickBackground?()
+        }
     }
 }
 
@@ -172,6 +178,7 @@ final class IconLayoutController: NSViewController, FileLayout, NSCollectionView
             guard let items = self?.host?.items, items.indices.contains(indexPath.item) else { return }
             self?.host?.open(items[indexPath.item])
         }
+        collection.onDoubleClickBackground = { [weak self] in self?.host?.goUp() }
 
         let scroll = NSScrollView()
         scroll.documentView = collection

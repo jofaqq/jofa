@@ -7,6 +7,7 @@ final class HotkeyManager {
         let id: UInt32
         let keyCode: UInt32
         let carbonMods: UInt32
+        let flags: NSEvent.ModifierFlags
         var ref: EventHotKeyRef?
         let handler: () -> Void
     }
@@ -16,6 +17,10 @@ final class HotkeyManager {
     private var handlerInstalled = false
     /// 被暂停（已向系统注销、等待恢复）的快捷键
     private var suspended = Set<UInt32>()
+    /// 兜底：应用自己弹窗（模态）时也能收到按键
+    private var localMonitor: Any?
+    /// 每个快捷键上次触发的时间（防止兜底监听重复触发）
+    private var lastFired: [UInt32: Date] = [:]
 
     private static let signature = OSType(0x5A4D4452 /* "ZMDR" */)
 
@@ -23,11 +28,13 @@ final class HotkeyManager {
     @discardableResult
     func register(keyCode: UInt32, modifiers: NSEvent.ModifierFlags, handler: @escaping () -> Void) -> UInt32? {
         installHandlerIfNeeded()
+        installLocalMonitorIfNeeded()
 
         let id = nextID
         let carbonMods = carbonModifiers(from: modifiers)
         guard let ref = systemRegister(id: id, keyCode: keyCode, carbonMods: carbonMods) else { return nil }
-        registrations[id] = Registration(id: id, keyCode: keyCode, carbonMods: carbonMods, ref: ref, handler: handler)
+        registrations[id] = Registration(id: id, keyCode: keyCode, carbonMods: carbonMods,
+                                         flags: modifiers, ref: ref, handler: handler)
         nextID += 1
         return id
     }
@@ -60,6 +67,31 @@ final class HotkeyManager {
     }
 
     // MARK: 内部
+
+    /// 应用内的按键兜底。
+    ///
+    /// Carbon 的全局快捷键正常情况下会先把按键截走，应用根本看不到它；如果还能看到，
+    /// 说明这一次全局快捷键没生效（典型情况：应用自己弹了模态框，事件只在本应用里流转），
+    /// 这时直接按注册表处理，弹框期间截图、放大、画笔依旧可用。
+    private func installLocalMonitorIfNeeded() {
+        guard localMonitor == nil else { return }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                .subtracting([.capsLock, .numericPad, .function, .help])
+            for (id, reg) in self.registrations where reg.ref != nil {
+                guard reg.keyCode == UInt32(event.keyCode) else { continue }
+                guard reg.flags.intersection(.deviceIndependentFlagsMask)
+                    .subtracting([.capsLock, .numericPad, .function, .help]) == flags else { continue }
+                // 刚被全局快捷键处理过（少数系统版本会把事件也送到应用），别重复触发
+                if Date().timeIntervalSince(self.lastFired[id] ?? .distantPast) < 0.35 { return nil }
+                let handler = reg.handler
+                DispatchQueue.main.async { handler() }
+                return nil
+            }
+            return event
+        }
+    }
 
     private func systemRegister(id: UInt32, keyCode: UInt32, carbonMods: UInt32) -> EventHotKeyRef? {
         var hotkeyRef: EventHotKeyRef?
@@ -103,6 +135,7 @@ final class HotkeyManager {
             if err == noErr {
                 let mgr = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
                 if let reg = mgr.registrations[hkID.id], reg.ref != nil {
+                    mgr.lastFired[hkID.id] = Date()
                     DispatchQueue.main.async { reg.handler() }
                 }
             }

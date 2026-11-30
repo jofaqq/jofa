@@ -161,13 +161,48 @@ enum FileOps {
             }
             let dst = uniqueDestination(u.lastPathComponent, in: dir)
             do {
-                if move { try fm.moveItem(at: u, to: dst) } else { try fm.copyItem(at: u, to: dst) }
+                if move { try moveItem(from: u, to: dst) } else { try fm.copyItem(at: u, to: dst) }
                 done.append(dst)
             } catch {
-                errors.append("\(u.lastPathComponent)：\(error.localizedDescription)")
+                errors.append("\(u.lastPathComponent)：\(describe(error, from: u, to: dst))")
             }
         }
         return (done, errors)
+    }
+
+    /// 移动文件；云同步目录（微云、iCloud 等）偶尔拒绝改名，这时退化成「复制到新位置再删掉原文件」
+    static func moveItem(from src: URL, to dst: URL) throws {
+        let fm = FileManager.default
+        do {
+            try fm.moveItem(at: src, to: dst)
+        } catch {
+            let ns = error as NSError
+            let denied = (ns.domain == NSPOSIXErrorDomain && (ns.code == Int(EPERM) || ns.code == Int(EACCES)))
+                || (ns.domain == NSCocoaErrorDomain
+                    && (ns.code == CocoaError.fileWriteNoPermission.rawValue
+                        || ns.code == CocoaError.fileReadNoPermission.rawValue))
+            guard denied else { throw error }
+            try fm.copyItem(at: src, to: dst)
+            do {
+                try fm.removeItem(at: src)
+            } catch {
+                try? fm.removeItem(at: dst)   // 删不掉原文件就别留下副本
+                throw error
+            }
+        }
+    }
+
+    /// 权限相关的失败换成看得懂、能照着做的说明
+    static func describe(_ error: Error, from src: URL, to dst: URL) -> String {
+        let ns = error as NSError
+        let denied = (ns.domain == NSPOSIXErrorDomain && (ns.code == Int(EPERM) || ns.code == Int(EACCES)))
+            || (ns.domain == NSCocoaErrorDomain
+                && (ns.code == CocoaError.fileWriteNoPermission.rawValue
+                    || ns.code == CocoaError.fileReadNoPermission.rawValue))
+        guard denied else { return error.localizedDescription }
+        let target = FileManager.default.isWritableFile(atPath: dst.deletingLastPathComponent().path)
+            ? src.deletingLastPathComponent().path : dst.deletingLastPathComponent().path
+        return "没有权限访问「\(target)」。请在「系统设置 → 隐私与安全性 → 文件与文件夹」里允许 Jofa 访问，或检查该文件夹的权限"
     }
 
     static func rename(_ url: URL, to newName: String) throws -> URL {
@@ -188,7 +223,10 @@ enum FileOps {
     /// 移到废纸篓；completion 给出 原位置 → 废纸篓里的位置（用于撤销）
     static func trash(_ urls: [URL], completion: @escaping ([URL: URL], Error?) -> Void) {
         NSWorkspace.shared.recycle(urls) { map, err in
-            DispatchQueue.main.async { completion(map, err) }
+            DispatchQueue.main.async {
+                TrashRestore.record(map.map { (original: $0.key, trashed: $0.value) })
+                completion(map, err)
+            }
         }
     }
 

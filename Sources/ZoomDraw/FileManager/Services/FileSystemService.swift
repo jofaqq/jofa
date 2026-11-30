@@ -2,6 +2,7 @@ import Foundation
 
 enum FileSystemService {
     static func loadItems(at url: URL, showHidden: Bool) throws -> [FileItem] {
+        if VirtualFolder.isVirtual(url) { return RecentsStore.shared.items() }
         let urls = try FileManager.default.contentsOfDirectory(
             at: url,
             includingPropertiesForKeys: FileItem.resourceKeys,

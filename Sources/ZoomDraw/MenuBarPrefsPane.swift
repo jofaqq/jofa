@@ -24,7 +24,8 @@ final class MenuBarPrefsPane: NSView {
     private var movingID: CGWindowID?
     private var observers: [NSObjectProtocol] = []
 
-    private static let intervals: [Int] = [3, 5, 10, 15, 30, 60]
+    /// 收起间隔（秒）；0.5 秒这种用毫秒做菜单项的 tag
+    private static let intervals: [Double] = [0.5, 1, 2, 3, 5, 10, 15, 30, 60]
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -115,9 +116,12 @@ final class MenuBarPrefsPane: NSView {
         let rehide = checkbox("展开后自动收起", on: S.autoRehide, x: pad, y: y, w: 130, action: #selector(toggleAutoRehide(_:)))
         optionBoxes.append(rehide)
         let popup = NSPopUpButton(frame: NSRect(x: pad + 134, y: y - 4, width: 90, height: 26), pullsDown: false)
-        for s in Self.intervals { popup.addItem(withTitle: "\(s) 秒"); popup.lastItem?.tag = s }
-        popup.selectItem(withTag: Int(S.rehideInterval))
-        if popup.selectedItem == nil { popup.selectItem(withTag: 10) }
+        for s in Self.intervals {
+            popup.addItem(withTitle: s < 1 ? String(format: "%.1f 秒", s) : "\(Int(s)) 秒")
+            popup.lastItem?.tag = Int((s * 1000).rounded())
+        }
+        popup.selectItem(withTag: Int((S.rehideInterval * 1000).rounded()))
+        if popup.selectedItem == nil { popup.selectItem(withTag: 10_000) }
         popup.target = self
         popup.action = #selector(changeInterval(_:))
         popup.autoresizingMask = [.minYMargin]
@@ -293,7 +297,7 @@ final class MenuBarPrefsPane: NSView {
         }
     }
     @objc private func toggleAutoRehide(_ s: NSButton) { S.autoRehide = s.state == .on; updateEnabledState() }
-    @objc private func changeInterval(_ s: NSPopUpButton) { S.rehideInterval = Double(s.selectedTag()) }
+    @objc private func changeInterval(_ s: NSPopUpButton) { S.rehideInterval = Double(s.selectedTag()) / 1000 }
     @objc private func toggleHover(_ s: NSButton) { S.showOnHover = s.state == .on }
     @objc private func toggleCollapseOnLaunch(_ s: NSButton) { S.collapseOnLaunch = s.state == .on }
     @objc private func toggleAlwaysHidden(_ s: NSButton) {
