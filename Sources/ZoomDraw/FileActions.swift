@@ -221,7 +221,7 @@ enum FileOps {
                 let code = err[NSAppleScript.errorNumber] as? Int ?? 0
                 DispatchQueue.main.async {
                     if code == -1743 {
-                        ScreenshotToast.show("请在「系统设置 → 隐私与安全性 → 自动化」中允许 ZoomDraw 控制访达", duration: 3)
+                        ScreenshotToast.show("请在「系统设置 → 隐私与安全性 → 自动化」中允许 Jofa 控制访达", duration: 3)
                     } else {
                         reveal(urls)
                     }

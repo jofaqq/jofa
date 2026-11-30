@@ -1,19 +1,26 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// 偏好设置窗口：按模块分标签页（快捷键 / 暂存板 / 剪贴板 / 程序坞 / 网页搜索）
+/// 偏好设置窗口：按模块分页。标签排成两行（页数多时一行放不下会点不开），窗口大小按当前屏幕适配
 final class PreferencesWindowController: NSWindowController {
     static let shared = PreferencesWindowController()
 
     private var rows: [HotkeyAction: HotkeyRecorderField] = [:]
 
-    private static let winSize = NSSize(width: 680, height: 560)
+    /// 设计尺寸；屏幕放不下时按可用区域缩小
+    private static let designSize = NSSize(width: 680, height: 610)
+
+    private static func fittedSize() -> NSSize {
+        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? designSize
+        return NSSize(width: min(designSize.width, visible.width - 40),
+                      height: min(designSize.height, visible.height - 60))
+    }
 
     private convenience init() {
-        let win = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesWindowController.winSize),
+        let win = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesWindowController.fittedSize()),
                            styleMask: [.titled, .closable],
                            backing: .buffered, defer: false)
-        win.title = "ZoomDraw 偏好设置"
+        win.title = "Jofa（九法）偏好设置"
         win.isReleasedWhenClosed = false
         self.init(window: win)
         buildUI()
@@ -21,7 +28,11 @@ final class PreferencesWindowController: NSWindowController {
 
     func show() {
         if let w = window {
-            if !w.isVisible { w.center() }
+            if !w.isVisible {
+                // 换了屏幕 / 分辨率后重新适配
+                w.setContentSize(Self.fittedSize())
+                w.center()
+            }
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
             // 不要让第一个快捷键输入框自动进入录制状态
@@ -29,91 +40,120 @@ final class PreferencesWindowController: NSWindowController {
         }
     }
 
-    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / menubar / websearch / ai / permissions)
+    /// 旧版本里单独成页、现在并入别的页的标签
+    private static let tabAliases = ["shelf": "hotkeys"]
+
+    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / filemanager / menubar / websearch / ai / permissions)
     func show(tab: String) {
-        tabView?.selectTabViewItem(withIdentifier: tab)
+        selectTab(Self.tabAliases[tab] ?? tab)
         show()
     }
 
     private var tabView: NSTabView?
+    private var tabControls: [NSSegmentedControl] = []
+    /// 每个分段控件里各标签的标识
+    private var tabIDs: [[String]] = []
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
 
-        let tabs = NSTabView(frame: content.bounds.insetBy(dx: 12, dy: 12))
+        let margin: CGFloat = 12
+        let barRowH: CGFloat = 26
+        let barGap: CGFloat = 6
+        let barH = barRowH * 2 + barGap
+
+        let tabs = NSTabView(frame: NSRect(x: margin, y: margin,
+                                           width: content.bounds.width - margin * 2,
+                                           height: content.bounds.height - margin * 2 - barH - 8))
+        tabs.tabViewType = .noTabsNoBorder
         tabs.autoresizingMask = [.width, .height]
         tabView = tabs
+        let paneSize = tabs.contentRect.size
 
-        let hotkeyItem = NSTabViewItem(identifier: "hotkeys")
-        hotkeyItem.label = "快捷键"
-        hotkeyItem.view = buildHotkeyPane(size: tabs.contentRect.size)
-        tabs.addTabViewItem(hotkeyItem)
-
-        let shelfItem = NSTabViewItem(identifier: "shelf")
-        shelfItem.label = "暂存板"
-        shelfItem.view = buildShelfPane(size: tabs.contentRect.size)
-        tabs.addTabViewItem(shelfItem)
-
-        let clipItem = NSTabViewItem(identifier: "clipboard")
-        clipItem.label = "剪贴板"
-        clipItem.view = ClipboardPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(clipItem)
-
-        let fileItem = NSTabViewItem(identifier: "filesearch")
-        fileItem.label = "文件搜索"
-        fileItem.view = FileSearchPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(fileItem)
-
-        let dockItem = NSTabViewItem(identifier: "dock")
-        dockItem.label = "程序坞"
-        dockItem.view = DockPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(dockItem)
-
-        let ctxItem = NSTabViewItem(identifier: "contextmenu")
-        ctxItem.label = "右键菜单"
-        ctxItem.view = ContextMenuPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(ctxItem)
-
-        let menuBarItem = NSTabViewItem(identifier: "menubar")
-        menuBarItem.label = "菜单栏"
-        menuBarItem.view = MenuBarPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(menuBarItem)
-
-        let webItem = NSTabViewItem(identifier: "websearch")
-        webItem.label = "快捷搜索"
-        webItem.view = WebSearchPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(webItem)
-
-        let aiItem = NSTabViewItem(identifier: "ai")
-        aiItem.label = "AI"
-        aiItem.view = AIPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(aiItem)
-
-        let permItem = NSTabViewItem(identifier: "permissions")
-        permItem.label = "权限"
-        permItem.view = PermissionsPrefsPane(frame: NSRect(origin: .zero, size: tabs.contentRect.size))
-        tabs.addTabViewItem(permItem)
-
+        // (标识, 标题, 页面)
+        let pages: [(String, String, NSView)] = [
+            ("hotkeys", "快捷键 · 暂存板", buildHotkeyPane(size: paneSize)),
+            ("clipboard", "剪贴板", ClipboardPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("filesearch", "文件搜索", FileSearchPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("dock", "程序坞", DockPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("contextmenu", "右键菜单", ContextMenuPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("filemanager", "文件管理器", FileManagerPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("menubar", "菜单栏", MenuBarPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("websearch", "快捷搜索", WebSearchPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("ai", "AI", AIPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("permissions", "权限", PermissionsPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+        ]
+        for (id, title, view) in pages {
+            let item = NSTabViewItem(identifier: id)
+            item.label = title
+            item.view = view
+            tabs.addTabViewItem(item)
+        }
         content.addSubview(tabs)
+
+        // 标签分两行排布
+        let perRow = (pages.count + 1) / 2
+        let chunks = [Array(pages.prefix(perRow)), Array(pages.dropFirst(perRow))]
+        for (i, chunk) in chunks.enumerated() where !chunk.isEmpty {
+            let seg = NSSegmentedControl(labels: chunk.map { $0.1 }, trackingMode: .selectOne,
+                                         target: self, action: #selector(tabChosen(_:)))
+            seg.segmentStyle = .rounded
+            seg.segmentDistribution = .fillEqually
+            seg.font = .systemFont(ofSize: 12)
+            let top = content.bounds.height - margin - barRowH - CGFloat(i) * (barRowH + barGap)
+            seg.frame = NSRect(x: margin, y: top, width: content.bounds.width - margin * 2, height: barRowH)
+            seg.autoresizingMask = [.width, .minYMargin]
+            content.addSubview(seg)
+            tabControls.append(seg)
+            tabIDs.append(chunk.map { $0.0 })
+        }
+        selectTab("hotkeys")
     }
 
-    // MARK: - 快捷键面板
+    @objc private func tabChosen(_ sender: NSSegmentedControl) {
+        guard let row = tabControls.firstIndex(of: sender), sender.selectedSegment >= 0 else { return }
+        selectTab(tabIDs[row][sender.selectedSegment])
+        window?.makeFirstResponder(nil)
+    }
+
+    private func selectTab(_ id: String) {
+        guard tabIDs.contains(where: { $0.contains(id) }) else { return }
+        tabView?.selectTabViewItem(withIdentifier: id)
+        for (row, ids) in tabIDs.enumerated() {
+            let seg = tabControls[row]
+            if let i = ids.firstIndex(of: id) {
+                seg.selectedSegment = i
+            } else {
+                seg.selectedSegment = -1
+            }
+        }
+    }
+
+    // MARK: - 快捷键 · 暂存板面板
     private func buildHotkeyPane(size: NSSize) -> NSView {
         let pane = NSView(frame: NSRect(origin: .zero, size: size))
         pane.autoresizingMask = [.width, .height]
 
         let leftPad: CGFloat = 20
-        let rowH: CGFloat = 34
+        let rowH: CGFloat = 30
 
-        let hint = NSTextField(labelWithString: "点击右侧输入框，按下你想要的组合键；录制时按 ⌫ 可清除（不设置）")
+        let reset = NSButton(title: "恢复默认快捷键", target: self, action: #selector(resetAll))
+        reset.bezelStyle = .rounded
+        reset.frame = NSRect(x: size.width - 20 - 140, y: size.height - 38, width: 140, height: 28)
+        reset.autoresizingMask = [.minXMargin, .minYMargin]
+        pane.addSubview(reset)
+
+        let hint = NSTextField(labelWithString: "点击输入框，按下想要的组合键；录制时按 ⌫ 可清除")
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
-        hint.frame = NSRect(x: leftPad, y: size.height - 30, width: size.width - leftPad * 2, height: 16)
+        hint.frame = NSRect(x: leftPad, y: size.height - 30, width: size.width - leftPad * 2 - 150, height: 16)
         hint.autoresizingMask = [.minYMargin]
         pane.addSubview(hint)
 
+        var lastRowY = hint.frame.minY
         for (i, action) in HotkeyAction.allCases.enumerated() {
             let yTop = hint.frame.minY - 28 - CGFloat(i) * rowH
+            lastRowY = yTop
 
             let label = NSTextField(labelWithString: action.title)
             label.font = NSFont.systemFont(ofSize: 13)
@@ -121,8 +161,8 @@ final class PreferencesWindowController: NSWindowController {
             label.autoresizingMask = [.minYMargin]
             pane.addSubview(label)
 
-            let recorder = HotkeyRecorderField(frame: NSRect(x: leftPad + 160, y: yTop - 4,
-                                                             width: 190, height: 28))
+            let recorder = HotkeyRecorderField(frame: NSRect(x: leftPad + 160, y: yTop - 3,
+                                                             width: 190, height: 26))
             recorder.action = action
             recorder.onChange = { [weak self] new in
                 guard let self = self else { return }
@@ -142,38 +182,43 @@ final class PreferencesWindowController: NSWindowController {
             rows[action] = recorder
         }
 
-        let reset = NSButton(title: "恢复默认快捷键", target: self, action: #selector(resetAll))
-        reset.bezelStyle = .rounded
-        reset.frame = NSRect(x: size.width - 20 - 140, y: 14, width: 140, height: 28)
-        reset.autoresizingMask = [.minXMargin, .maxYMargin]
-        pane.addSubview(reset)
+        // 分隔线 + 暂存板设置（功能少，并在同一页）
+        let sepY = lastRowY - 18
+        let sep = NSBox(frame: NSRect(x: leftPad, y: sepY, width: size.width - leftPad * 2, height: 1))
+        sep.boxType = .separator
+        sep.autoresizingMask = [.minYMargin]
+        pane.addSubview(sep)
+        addShelfSection(to: pane, width: size.width, top: sepY - 12)
 
         return pane
     }
 
-    // MARK: - 暂存板面板
-    private func buildShelfPane(size: NSSize) -> NSView {
-        let pane = NSView(frame: NSRect(origin: .zero, size: size))
-        pane.autoresizingMask = [.width, .height]
-
+    private func addShelfSection(to pane: NSView, width: CGFloat, top: CGFloat) {
         let leftPad: CGFloat = 20
-        var y = size.height - 34
+        var y = top - 18
+
+        let title = NSTextField(labelWithString: "暂存板")
+        title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        title.frame = NSRect(x: leftPad, y: y, width: 200, height: 18)
+        title.autoresizingMask = [.minYMargin]
+        pane.addSubview(title)
+        y -= 30
 
         func addCheckbox(_ title: String, _ hint: String, on: Bool, action: Selector) {
             let cb = NSButton(checkboxWithTitle: title, target: self, action: action)
             cb.state = on ? .on : .off
-            cb.frame = NSRect(x: leftPad, y: y, width: size.width - leftPad * 2, height: 20)
+            cb.frame = NSRect(x: leftPad, y: y, width: width - leftPad * 2, height: 20)
             cb.autoresizingMask = [.minYMargin]
             pane.addSubview(cb)
 
             let h = NSTextField(labelWithString: hint)
             h.font = NSFont.systemFont(ofSize: 11)
             h.textColor = .secondaryLabelColor
-            h.frame = NSRect(x: leftPad + 18, y: y - 18, width: size.width - leftPad * 2 - 18, height: 16)
+            h.frame = NSRect(x: leftPad + 18, y: y - 17, width: width - leftPad * 2 - 18, height: 16)
             h.autoresizingMask = [.minYMargin]
             pane.addSubview(h)
 
-            y -= 48
+            y -= 44
         }
 
         addCheckbox("拖动文件时自动浮现",
@@ -209,11 +254,9 @@ final class PreferencesWindowController: NSWindowController {
         let delayHint = NSTextField(labelWithString: "仅在停靠于屏幕边缘时生效；鼠标停留在板子上不会收回")
         delayHint.font = NSFont.systemFont(ofSize: 11)
         delayHint.textColor = .secondaryLabelColor
-        delayHint.frame = NSRect(x: leftPad, y: y - 24, width: size.width - leftPad * 2, height: 16)
+        delayHint.frame = NSRect(x: leftPad + 18, y: y - 24, width: width - leftPad * 2 - 18, height: 16)
         delayHint.autoresizingMask = [.minYMargin]
         pane.addSubview(delayHint)
-
-        return pane
     }
 
     // MARK: - 动作

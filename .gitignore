@@ -17,8 +17,9 @@ DerivedData/
 *.xcworkspace
 *.swiftpm
 
-# 临时打包产物（DMG / .app 通过 GitHub Releases 发布，不入库）
-dist/
+# 打包产物：.app 不入库，只放行当前版本的安装包 Jofa-*.dmg
+dist/*
+!dist/Jofa-*.dmg
 
 # Swift Package Manager
 Package.resolved

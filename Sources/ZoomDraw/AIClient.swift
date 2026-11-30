@@ -296,7 +296,7 @@ final class AIClient {
             case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
                  .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
                 return "无法与 AI 接口建立安全连接（\(e.code.rawValue)）。如果是公司内网接口，可能是终端安全软件（如 iOA）"
-                    + "没有放行 ZoomDraw 访问内网，请联系 IT 处理，或改用其他接口"
+                    + "没有放行 Jofa 访问内网，请联系 IT 处理，或改用其他接口"
             default: return e.localizedDescription
             }
         }

@@ -43,10 +43,21 @@ struct MenuBarIcon: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(windowID) }
 }
 
+/// 两个在屏幕上的菜单栏图标互相盖住了
+struct MenuBarOverlap {
+    let first: String
+    let second: String
+    /// 涉及 ZoomDraw 自己的图标（这种能通过重新布局自己修好）
+    let involvesOwn: Bool
+    /// 涉及的系统进程（聚焦、控制中心等），必要时可以重启它们
+    let systemPIDs: [pid_t]
+}
+
 struct MenuBarSnapshot {
     var items: [MenuBarIcon]
     /// 控制项在 CG 坐标中的 frame
     var controlFrames: [MenuBarControlItem.Kind: CGRect]
+    var overlaps: [MenuBarOverlap] = []
 
     func items(in section: MenuBarSection) -> [MenuBarIcon] {
         items.filter { $0.section == section }
@@ -69,12 +80,16 @@ enum MenuBarScanner {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let controlIDs = MenuBarManager.shared.controlWindowIDs
         let idToKind = Dictionary(uniqueKeysWithValues: controlIDs.map { ($0.value, $0.key) })
-        let screenTops = cgScreenTops()
+        let screenRects = cgScreenRects()
+        let target = targetDisplayRect(screenRects)
+        // 「显示全部」时所有真实图标都在屏幕上：此时不在屏幕上的一定是系统残留的窗口
+        let strict = MenuBarManager.shared.isRunning && MenuBarManager.shared.state == .showAll
 
         let list = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
 
         var items: [MenuBarIcon] = []
         var controlFrames: [MenuBarControlItem.Kind: CGRect] = [:]
+        var ownFrames: [CGRect] = []
         var unnamedCounter: [String: Int] = [:]
 
         for info in list {
@@ -86,20 +101,40 @@ enum MenuBarScanner {
             else { continue }
 
             let windowID = CGWindowID(windowNumber)
+            let isOnscreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? false
+            // 多块显示器时，每个图标在每块屏幕上各有一份窗口，只认 ZoomDraw 所在的那块屏幕
+            if isOnscreen, !target.insetBy(dx: -1, dy: -1).contains(CGPoint(x: frame.midX, y: frame.midY)) { continue }
+
             if let kind = idToKind[windowID] {
                 controlFrames[kind] = frame
                 continue
             }
 
-            // 注意：被挤出屏幕的图标 isOnscreen 为 false，不能直接用它过滤
-            let isOnscreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? false
             // 必须贴着某块屏幕的顶部，排除其他 App 放在状态层级的普通浮窗
-            guard screenTops.contains(where: { abs($0 - frame.minY) < 2 }) else { continue }
+            guard screenRects.contains(where: { abs($0.minY - frame.minY) < 2 }) else { continue }
 
             let pid = pid_t((info[kCGWindowOwnerPID as String] as? Int) ?? 0)
-            guard pid != ownPID else { continue }
+            if pid == ownPID {
+                // 记下自己在屏幕上的图标，用来检测和别人重叠（分隔条撑开时很宽，不算）
+                if isOnscreen, frame.width < 120 { ownFrames.append(frame) }
+                continue
+            }
+
+            // 不在屏幕上的窗口有两种：
+            // 1. 被分隔条挤出屏幕左侧的真实图标：整体落在所有屏幕之外
+            // 2. 被系统「停放」的窗口（用户在系统设置里关掉了该图标，或另一块屏幕上的残留副本）：
+            //    位置仍在某块屏幕的水平范围内，只是没显示。它们不是真实图标，不能列出来
+            if !isOnscreen {
+                if strict { continue }
+                if screenRects.contains(where: { frame.midX >= $0.minX && frame.midX <= $0.maxX }) { continue }
+            }
+
             let owner = (info[kCGWindowOwnerName as String] as? String) ?? "未知"
             let title = (info[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 }
+
+            // 完全透明的窗口、以及用户在系统设置里已经关掉的系统图标（聚焦、控制中心各项）：进程里窗口还在，但并不显示
+            if (info[kCGWindowAlpha as String] as? Double ?? 1) < 0.01 { continue }
+            if isDisabledInSystemSettings(owner: owner, title: title) { continue }
 
             var name: String
             if let title, let mapped = systemTitleNames[title] {
@@ -135,14 +170,58 @@ enum MenuBarScanner {
                 items[index].section = .visible
             }
         }
-        // 位于「常显」区却不在屏幕上的，或与在屏图标重叠的离屏项，是系统残留的幽灵窗口
+        // 位于「常显」区却不在屏幕上的，或与在屏图标重叠的离屏项，也是系统残留的窗口
         let onscreenFrames = items.filter(\.isOnscreen).map(\.frame)
         items.removeAll { item in
             guard !item.isOnscreen else { return false }
             if item.section == .visible { return true }
             return onscreenFrames.contains { $0.insetBy(dx: 1, dy: 0).intersects(item.frame) }
         }
-        return MenuBarSnapshot(items: items, controlFrames: controlFrames)
+
+        var snapshot = MenuBarSnapshot(items: items, controlFrames: controlFrames)
+        snapshot.overlaps = findOverlaps(items: items, ownFrames: ownFrames)
+        return snapshot
+    }
+
+    /// 在屏幕上的图标之间、以及和 ZoomDraw 自己的图标之间，找互相盖住的
+    private static func findOverlaps(items: [MenuBarIcon], ownFrames: [CGRect]) -> [MenuBarOverlap] {
+        struct Entry { let name: String; let frame: CGRect; let pid: pid_t?; let own: Bool; let system: Bool }
+        var entries: [Entry] = items.filter(\.isOnscreen).map {
+            Entry(name: $0.displayName, frame: $0.frame, pid: $0.pid, own: false, system: isSystemOwner($0.ownerName))
+        }
+        entries += ownFrames.map { Entry(name: "Jofa", frame: $0, pid: nil, own: true, system: false) }
+
+        var result: [MenuBarOverlap] = []
+        for i in entries.indices {
+            for j in entries.indices where j > i {
+                let a = entries[i], b = entries[j]
+                if a.own && b.own { continue }
+                let inter = a.frame.intersection(b.frame)
+                guard !inter.isNull, inter.width > 6, inter.width > min(a.frame.width, b.frame.width) * 0.3 else { continue }
+                let systemPIDs: [pid_t] = [a, b].filter { $0.system }.compactMap { $0.pid }
+                result.append(MenuBarOverlap(first: a.name, second: b.name, involvesOwn: a.own || b.own, systemPIDs: systemPIDs))
+            }
+        }
+        return result
+    }
+
+    /// 系统设置里被用户关掉的系统图标。
+    /// 这些图标的窗口仍然存在（被系统停放在别的图标位置上），不能当作真实图标列出来，也不该参与重叠判断
+    private static func isDisabledInSystemSettings(owner: String, title: String?) -> Bool {
+        switch owner {
+        case "Spotlight", "聚焦":
+            let value = CFPreferencesCopyValue("MenuItemHidden" as CFString, "com.apple.Spotlight" as CFString,
+                                               kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+            return (value as? NSNumber)?.boolValue == true
+        case "Control Center", "控制中心":
+            guard let title else { return false }
+            let key = "NSStatusItem Visible \(title)" as CFString
+            let value = CFPreferencesCopyValue(key, "com.apple.controlcenter" as CFString,
+                                               kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+            return (value as? NSNumber)?.boolValue == false
+        default:
+            return false
+        }
     }
 
     /// 检测是否有其他菜单栏管理工具在运行（同时运行会互相干扰）
@@ -160,10 +239,20 @@ enum MenuBarScanner {
         ["Control Center", "控制中心", "SystemUIServer", "TextInputMenuAgent", "Spotlight", "Siri"].contains(owner)
     }
 
-    /// 每块屏幕顶部在 CG 坐标系中的 y 值
-    private static func cgScreenTops() -> [CGFloat] {
-        guard let primary = NSScreen.screens.first else { return [0] }
-        return NSScreen.screens.map { primary.frame.maxY - $0.frame.maxY }
+    /// 每块屏幕在 CG 坐标系（左上角为原点）中的范围
+    private static func cgScreenRects() -> [CGRect] {
+        guard let primary = NSScreen.screens.first else { return [CGRect(x: 0, y: 0, width: 1, height: 1)] }
+        return NSScreen.screens.map {
+            CGRect(x: $0.frame.minX, y: primary.frame.maxY - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+        }
+    }
+
+    /// ZoomDraw 的菜单栏图标所在的那块屏幕（分隔条、箭头都在这块屏幕上）
+    private static func targetDisplayRect(_ rects: [CGRect]) -> CGRect {
+        guard let primary = NSScreen.screens.first else { return rects[0] }
+        let screen = MenuBarManager.shared.mainStatusItem?.button?.window?.screen ?? primary
+        return CGRect(x: screen.frame.minX, y: primary.frame.maxY - screen.frame.maxY,
+                      width: screen.frame.width, height: screen.frame.height)
     }
 }
 

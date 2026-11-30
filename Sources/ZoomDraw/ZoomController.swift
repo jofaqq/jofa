@@ -74,7 +74,7 @@ final class ZoomController {
     private func showPermissionAlert(error: Error) {
         let alert = NSAlert()
         alert.messageText = "屏幕捕获失败"
-        alert.informativeText = "请在 系统设置 → 隐私与安全性 → 屏幕录制 中允许 ZoomDraw，然后重新启动应用。\n\n详细信息：\(error.localizedDescription)"
+        alert.informativeText = "请在 系统设置 → 隐私与安全性 → 屏幕录制 中允许 Jofa，然后重新启动应用。\n\n详细信息：\(error.localizedDescription)"
         alert.alertStyle = .warning
         alert.addButton(withTitle: "打开系统设置")
         alert.addButton(withTitle: "取消")

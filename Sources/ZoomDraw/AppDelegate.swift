@@ -38,12 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self,
             selector: #selector(onShelfChanged),
             name: .menuBarSettingsChanged, object: nil)
+        NotificationCenter.default.addObserver(self,
+            selector: #selector(onShelfChanged),
+            name: .fileManagerSettingsChanged, object: nil)
         ShelfController.shared.startup()
         ClipboardStore.shared.startup()
         DockPreviewController.shared.startup()
         ContextMenuController.shared.startup()
         MenuBarManager.shared.mainStatusItem = statusItem
         MenuBarManager.shared.startup()
+        MenuBarManager.shared.healOverlapsOnLaunch()
         // 剪贴板 / 文件搜索面板打开期间暂停其他全局快捷键（只保留开关面板的那两个），
         // 否则设成 ⌘1、⌥2 之类的全局快捷键会抢走文件搜索里的 ⌘1–9 快捷搜索 / 剪贴板里的快速粘贴。
         // 注意：回调发出时窗口可能还没显示（isVisible 仍为 false），所以用回调传来的状态
@@ -75,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        FileManagerHost.shared.applicationWillTerminate()
         MenuBarManager.shared.shutdown()
         ClipboardStore.shared.flush()
         AIHistoryStore.shared.flush()
@@ -107,12 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 btn.image = nil
                 btn.title = "●"
             }
-            btn.toolTip = "ZoomDraw — 录屏中"
+            btn.toolTip = "Jofa — 录屏中"
             return
         }
         // 用荧光笔图标，与"屏幕放大+标注"工具语义贴合，且菜单栏不易混淆
-        let img = NSImage(systemSymbolName: "highlighter", accessibilityDescription: "ZoomDraw")
-            ?? NSImage(systemSymbolName: "pencil.tip.crop.circle", accessibilityDescription: "ZoomDraw")
+        let img = NSImage(systemSymbolName: "highlighter", accessibilityDescription: "Jofa")
+            ?? NSImage(systemSymbolName: "pencil.tip.crop.circle", accessibilityDescription: "Jofa")
         if let img = img {
             img.isTemplate = true
             btn.image = img
@@ -121,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             btn.image = nil
             btn.title = "✎"
         }
-        btn.toolTip = "ZoomDraw"
+        btn.toolTip = "Jofa"
     }
 
     /// 菜单项后面显示的快捷键；未设置时不显示
@@ -150,6 +155,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
 
         menu.addItem(makeItem("文件搜索" + keySuffix(.fileSearch), action: #selector(triggerFileSearch)))
+        if FileManagerSettings.enabled {
+            menu.addItem(makeItem("文件管理器", action: #selector(openFileManager)))
+        }
         menu.addItem(.separator())
 
         let clipStore = ClipboardStore.shared
@@ -277,6 +285,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSwitcher() {
         WindowSwitcherController.shared.openSticky()
+    }
+
+    @objc private func openFileManager() {
+        FileManagerHost.shared.show()
+    }
+
+    /// 点 Dock 图标（程序坞里固定了 ZoomDraw 时）：打开文件管理器，已经打开则带回前台
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if FileManagerSettings.enabled { FileManagerHost.shared.show() }
+        return true
+    }
+
+    /// 设为默认文件管理器后，系统把文件夹 / 要显示的文件交给 ZoomDraw
+    func application(_ application: NSApplication, open urls: [URL]) {
+        FileManagerHost.shared.handleOpen(urls: urls)
     }
 
     @objc private func openDiskHelper() {

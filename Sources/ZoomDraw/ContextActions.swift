@@ -53,6 +53,8 @@ enum ContextActions {
         case .rename:
             if info.inFinder {
                 selectInFinder(url, attempt: 0)
+            } else if let manager = info.fileManager {
+                manager.didCreateExternally(url)
             } else {
                 FileOps.reveal([url])
                 ScreenshotToast.show("已新建「\(url.lastPathComponent)」")
@@ -90,8 +92,12 @@ enum ContextActions {
 
     // MARK: 文件
 
-    static func sendTo(_ urls: [URL], folder: URL, move: Bool) {
+    static func sendTo(_ urls: [URL], folder: URL, move: Bool, via manager: FolderViewController? = nil) {
         guard fm.fileExists(atPath: folder.path) else { return fail("目录「\(folder.lastPathComponent)」不存在") }
+        if let manager {
+            manager.sendFromContextMenu(urls, to: folder, move: move)
+            return
+        }
         let r = FileOps.transfer(urls, to: folder, move: move)
         if let first = r.errors.first {
             fail(r.done.isEmpty ? first : "\(first)（另有 \(r.done.count) 项已完成）")
@@ -255,6 +261,10 @@ enum ContextActions {
 
     static func goto(_ folder: ContextFolder, info: ContextInfo) {
         guard folder.exists else { return fail("目录「\(folder.name)」不存在") }
+        if let manager = info.fileManager {
+            manager.gotoFromContextMenu(folder.url)
+            return
+        }
         guard info.finderWindow else {
             NSWorkspace.shared.open(folder.url)
             return
@@ -280,7 +290,11 @@ enum ContextActions {
 
     // MARK: 重命名 / 废纸篓
 
-    static func rename(_ url: URL) {
+    static func rename(_ url: URL, via manager: FolderViewController? = nil) {
+        if let manager {
+            manager.renameInPlace(url)
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "重命名"
@@ -300,7 +314,11 @@ enum ContextActions {
         }
     }
 
-    static func trash(_ urls: [URL]) {
+    static func trash(_ urls: [URL], via manager: FolderViewController? = nil) {
+        if let manager {
+            manager.trashFromContextMenu(urls)
+            return
+        }
         FileOps.trash(urls) { map, err in
             if let err = err, map.isEmpty { fail("无法移到废纸篓：\(err.localizedDescription)") }
             else { ScreenshotToast.show("已移到废纸篓 · \(map.count) 项") }

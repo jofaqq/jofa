@@ -296,7 +296,7 @@ final class MenuBarManager: NSObject {
             return "分隔条位于箭头右侧，已取消收起。请按住 ⌘ 把分隔条拖回箭头左边"
         }
         if let h = hiddenItem?.frame, let m = mainStatusItem?.button?.window?.frame, m.maxX <= h.maxX {
-            return "ZoomDraw 图标在分隔条左侧，已取消收起。请按住 ⌘ 把它拖到分隔条右边"
+            return "Jofa 图标在分隔条左侧，已取消收起。请按住 ⌘ 把它拖到分隔条右边"
         }
         return nil
     }
@@ -447,6 +447,28 @@ final class MenuBarManager: NSObject {
         guard isRunning, let previous = stateBeforeLayout else { return }
         stateBeforeLayout = nil
         previous == .collapsed ? collapse() : apply(previous)
+    }
+
+    // MARK: 重叠修复
+
+    /// 把 ZoomDraw 自己的图标（主图标、箭头、分隔条）先隐藏再显示一次，让系统按保存的位置重新排布，
+    /// 用来化解与别的图标重叠的情况
+    func relayoutOwnItems(completion: (() -> Void)? = nil) {
+        let items = [mainStatusItem, toggleItem?.statusItem, hiddenItem?.statusItem, alwaysHiddenItem?.statusItem]
+            .compactMap { $0 }.filter { $0.isVisible }
+        items.forEach { $0.isVisible = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            items.forEach { $0.isVisible = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { completion?() }
+        }
+    }
+
+    /// 启动后检查一次：自己的图标和别人重叠了就自动重新布局（只处理一次，避免反复闪动）
+    func healOverlapsOnLaunch() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, !self.isBusy, MenuBarScanner.scan().overlaps.contains(where: { $0.involvesOwn }) else { return }
+            self.relayoutOwnItems()
+        }
     }
 
     // MARK: 给扫描器用的控制项信息

@@ -72,7 +72,7 @@ enum Permissions {
                            impact: "只复制，需要手动按 ⌘V；程序坞预览、窗口切换器与右键菜单无法使用；菜单栏管理不能一键移动图标（仍可按住 ⌘ 手动拖）",
                            status: AXIsProcessTrusted() ? .granted : .missing),
             PermissionInfo(id: .screenRecording, title: "屏幕录制", symbol: "record.circle",
-                           features: "放大模式 · 截图 · 录屏 · 程序坞预览与窗口切换器里的窗口画面 · 菜单栏管理里系统图标的名称（授权后需要重启 ZoomDraw）",
+                           features: "放大模式 · 截图 · 录屏 · 程序坞预览与窗口切换器里的窗口画面 · 菜单栏管理里系统图标的名称（授权后需要重启 Jofa）",
                            impact: "放大、截图、录屏无法捕获屏幕；窗口预览只显示应用图标",
                            status: screen),
             PermissionInfo(id: .automation, title: "自动化（控制访达）", symbol: "gearshape.2",

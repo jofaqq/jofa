@@ -67,6 +67,7 @@ enum ContextMenuBuilder {
         var addedItems: [NSMenuItem] = []
         var submenuHints: [(NSMenuItem, String)] = []
         for cfg in ContextMenuSettings.items where cfg.enabled && cfg.id.contexts.contains(info.kind) {
+            if cfg.id.fileManagerOnly && info.fileManager == nil { continue }
             guard let item = makeItem(cfg.id, info) else { continue }
             if let g = lastGroup, g != cfg.id.group { menu.addItem(.separator()) }
             lastGroup = cfg.id.group
@@ -161,13 +162,13 @@ enum ContextMenuBuilder {
             sub.addItem(headerItem(moveDefault ? "移动到…（按住 ⌥ 改为复制）" : "复制到…（按住 ⌥ 改为移动）"))
             for (i, f) in folders.enumerated() {
                 sub.addItem(menuItem(f.name, key: i + 1, enabled: f.exists, icon: folderIcon(f.path)) { opt in
-                    ContextActions.sendTo(info.urls, folder: f.url, move: moveDefault != opt)
+                    ContextActions.sendTo(info.urls, folder: f.url, move: moveDefault != opt, via: info.fileManager)
                 })
             }
             sub.addItem(.separator())
             sub.addItem(menuItem("选择其他文件夹…", symbol: "folder.badge.questionmark") { opt in
                 ContextActions.chooseFolder(message: moveDefault ? "移动到" : "复制到") { url in
-                    ContextActions.sendTo(info.urls, folder: url, move: moveDefault != opt)
+                    ContextActions.sendTo(info.urls, folder: url, move: moveDefault != opt, via: info.fileManager)
                 }
             })
             return submenuItem(id, sub)
@@ -241,11 +242,22 @@ enum ContextMenuBuilder {
 
         case .rename:
             guard info.urls.count == 1, let url = info.urls.first else { return nil }
-            return menuItem(id.title, symbol: id.symbol) { _ in ContextActions.rename(url) }
+            return menuItem(id.title, symbol: id.symbol) { _ in ContextActions.rename(url, via: info.fileManager) }
 
         case .trash:
             let urls = info.urls
-            return menuItem(id.title, symbol: id.symbol) { _ in ContextActions.trash(urls) }
+            return menuItem(id.title, symbol: id.symbol) { _ in ContextActions.trash(urls, via: info.fileManager) }
+
+        case .fmCopy:
+            guard let manager = info.fileManager else { return nil }
+            return menuItem(id.title, symbol: id.symbol) { _ in manager.copyFromContextMenu() }
+        case .fmCut:
+            guard let manager = info.fileManager else { return nil }
+            return menuItem(id.title, symbol: id.symbol) { _ in manager.cutFromContextMenu() }
+        case .fmPaste:
+            guard let manager = info.fileManager else { return nil }
+            let canPaste = FileOperations.fileURLs(from: NSPasteboard.general)?.isEmpty == false
+            return menuItem(id.title, symbol: id.symbol, enabled: canPaste) { _ in manager.pasteFromContextMenu() }
         }
     }
 
@@ -421,6 +433,7 @@ final class ContextMenuController {
         guard s.enabled, !busy else { return false }
         let cg = event.location
         if ContextProbe.isOverDock(at: cg) { return false }   // 程序坞维持系统默认
+        if ContextProbe.isOverFileManager(at: cg) { return false }   // 自带文件管理器：窗口自己弹菜单
         guard let hit = ContextProbe.hit(at: cg), !s.isBlocked(bundleID: hit.bundleID) else { return false }
 
         let flags = event.flags
@@ -526,6 +539,17 @@ final class ContextMenuController {
                 a.block(chosen.option)
             }
         }
+    }
+
+    /// 自带文件管理器的右键：选中项和目录由窗口直接给出，不需要任何探测，菜单直接在鼠标处弹出
+    func presentFromFileManager(_ info: ContextInfo, standardMenu: @escaping (NSPoint) -> Void) {
+        guard !busy else { return }
+        busy = true
+        let point = NSEvent.mouseLocation
+        let origin = NSPoint(x: point.x + 2, y: point.y - 2)
+        let built = ContextMenuBuilder.build(info: info) { standardMenu(origin) }
+        ContextLog.write("文件管理器右键：kind=\(info.kind.rawValue) urls=\(info.urls.count)")
+        runMenu(built.menu, keys: built.keys, at: origin)
     }
 
     /// 菜单里的「显示原生右键菜单」：在原位置补发一次右键

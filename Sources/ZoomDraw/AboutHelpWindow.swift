@@ -44,7 +44,7 @@ final class AboutHelpWindowController: NSWindowController {
         icon.imageScaling = .scaleProportionallyUpOrDown
         header.addSubview(icon)
 
-        let name = NSTextField(labelWithString: "ZoomDraw")
+        let name = NSTextField(labelWithString: "Jofa · 九法")
         name.font = NSFont.systemFont(ofSize: 22, weight: .semibold)
         name.frame = NSRect(x: 104, y: 62, width: 200, height: 28)
         header.addSubview(name)
@@ -179,7 +179,7 @@ final class AboutHelpWindowController: NSWindowController {
                 "按 ⌘H 查看 AI 历史，⏎ 打开后可继续追问",
                 "需先在「偏好设置 → AI」中填写接口地址、API Key 和模型（保存在本机配置文件，无需系统密码）",
                 "模板在「偏好设置 → 快捷搜索」中添加、修改、排序；可自定义 AI 指令的提示词",
-                "文件搜索打开期间 ZoomDraw 的其他全局快捷键暂停，⌘1–9 一定用于快捷搜索",
+                "文件搜索打开期间 Jofa 的其他全局快捷键暂停，⌘1–9 一定用于快捷搜索",
             ]),
             ("程序坞预览", [
                 "鼠标停在程序坞图标上，弹出该应用所有窗口的缩略图（程序坞在左/右侧时显示在旁边）",
@@ -214,12 +214,12 @@ final class AboutHelpWindowController: NSWindowController {
             ("权限", [
                 "放大 / 截图 / 录屏：需要「屏幕录制」权限",
                 "剪贴板自动粘贴：需要「辅助功能」权限；未授权时只复制",
-                "文件搜索的「显示简介」：首次使用时需允许 ZoomDraw 控制「访达」（自动化）",
+                "文件搜索的「显示简介」：首次使用时需允许 Jofa 控制「访达」（自动化）",
                 "程序坞预览 / 窗口切换器：需要「辅助功能」权限；缩略图画面需要「屏幕录制」权限，未授权时显示应用图标",
                 "菜单栏管理：隐藏 / 展开不需要权限；一键移动图标需要「辅助功能」；系统图标名称需要「屏幕录制」（可选）",
                 "剪贴板历史：macOS 15.4 及以上若设为「每次询问」，建议改为「允许」",
                 "「偏好设置 → 权限」页集中显示全部权限的授权状态、对应功能，并可一键授权",
-                "均在 系统设置 → 隐私与安全性 中勾选 ZoomDraw",
+                "均在 系统设置 → 隐私与安全性 中勾选 Jofa",
             ]),
         ]
     }

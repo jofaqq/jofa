@@ -188,7 +188,7 @@ final class ClipboardPrefsPane: NSView {
         if #available(macOS 15.4, *) {
             switch NSPasteboard.general.accessBehavior {
             case .alwaysDeny:
-                warning = "系统已禁止本应用读取剪贴板，历史无法记录。请在「隐私与安全性 → 从其他 App 粘贴」中允许 ZoomDraw。"
+                warning = "系统已禁止本应用读取剪贴板，历史无法记录。请在「隐私与安全性 → 从其他 App 粘贴」中允许 Jofa。"
             case .ask:
                 warning = "系统会在每次读取剪贴板时询问。建议在「隐私与安全性 → 从其他 App 粘贴」中选择「允许」。"
             default:

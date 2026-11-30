@@ -30,6 +30,8 @@ enum ContextItemID: String, Codable, CaseIterable {
     case addToShelf, sendTo, saveToFolder, compress, extract
     case openWith, copyAbsPath, copyPath, reveal, copyText
     case rename, trash
+    /// 只在 ZoomDraw 自带的文件管理器里出现：访达等其他应用的右键菜单里本来就有拷贝 / 剪切 / 粘贴
+    case fmCopy, fmCut, fmPaste
 
     var title: String {
         switch self {
@@ -49,6 +51,9 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .copyText: return "复制为纯文本"
         case .rename: return "重命名…"
         case .trash: return "移到废纸篓"
+        case .fmCopy: return "拷贝"
+        case .fmCut: return "剪切"
+        case .fmPaste: return "粘贴"
         }
     }
 
@@ -70,6 +75,17 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .copyText: return "textformat"
         case .rename: return "pencil"
         case .trash: return "trash"
+        case .fmCopy: return "doc.on.doc"
+        case .fmCut: return "scissors"
+        case .fmPaste: return "doc.on.clipboard"
+        }
+    }
+
+    /// 只在文件管理器里出现的项
+    var fileManagerOnly: Bool {
+        switch self {
+        case .fmCopy, .fmCut, .fmPaste: return true
+        default: return false
         }
     }
 
@@ -83,6 +99,8 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .sendTo, .compress, .extract, .openWith, .copyPath, .reveal, .rename, .trash: return [.files]
         case .saveToFolder: return [.text, .image]
         case .copyText: return [.text]
+        case .fmCopy, .fmCut: return [.files]
+        case .fmPaste: return [.blank, .files]
         }
     }
 
@@ -93,11 +111,12 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .gotoFolder, .terminal: return 1
         case .addToShelf, .sendTo, .saveToFolder, .compress, .extract: return 2
         case .openWith, .copyAbsPath, .copyPath, .reveal, .copyText: return 3
+        case .fmCopy, .fmCut, .fmPaste: return 5
         case .rename, .trash: return 4
         }
     }
 
-    var contextsText: String { contexts.map(\.title).joined(separator: "、") }
+    var contextsText: String { contexts.map(\.title).joined(separator: "、") + (fileManagerOnly ? "（仅文件管理器）" : "") }
 
     /// 默认的字母快捷键（弹出菜单后直接按这个键）；同一场景里的菜单项不能重复
     var defaultKey: String {
@@ -118,6 +137,9 @@ enum ContextItemID: String, Codable, CaseIterable {
         case .copyText: return "C"
         case .rename: return "E"
         case .trash: return "X"
+        case .fmCopy: return "Y"
+        case .fmCut: return "K"
+        case .fmPaste: return "B"
         }
     }
 }

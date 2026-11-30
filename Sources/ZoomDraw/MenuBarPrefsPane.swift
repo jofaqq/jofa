@@ -12,6 +12,7 @@ final class MenuBarPrefsPane: NSView {
     private let countLabel = NSTextField(labelWithString: "")
     private let messageLabel = NSTextField(labelWithString: "")
     private let refreshButton = NSButton(title: "刷新", target: nil, action: nil)
+    private let fixOverlapButton = NSButton(title: "修复重叠", target: nil, action: nil)
     private let hotkeyLabel = NSTextField(labelWithString: "")
     private var intervalPopup: NSPopUpButton?
     private var alwaysHiddenBox: NSButton?
@@ -176,6 +177,14 @@ final class MenuBarPrefsPane: NSView {
         refreshButton.frame = NSRect(x: W - pad - 58, y: y - 3, width: 58, height: 24)
         refreshButton.autoresizingMask = [.minYMargin, .minXMargin]
         addSubview(refreshButton)
+        fixOverlapButton.bezelStyle = .rounded
+        fixOverlapButton.controlSize = .small
+        fixOverlapButton.target = self
+        fixOverlapButton.action = #selector(fixOverlapTapped)
+        fixOverlapButton.frame = NSRect(x: W - pad - 58 - 8 - 78, y: y - 3, width: 78, height: 24)
+        fixOverlapButton.autoresizingMask = [.minYMargin, .minXMargin]
+        fixOverlapButton.isHidden = true
+        addSubview(fixOverlapButton)
         y -= 8
 
         let listH = max(90, y - 34)
@@ -232,8 +241,15 @@ final class MenuBarPrefsPane: NSView {
             srButton.isHidden = false
         }
         let conflicts = MenuBarScanner.conflictingManagers()
-        conflictLabel.stringValue = conflicts.isEmpty ? ""
-            : "检测到 \(conflicts.joined(separator: "、")) 正在运行，多个菜单栏管理工具会互相抢位置，请先退出它们"
+        let overlaps = snapshot.overlaps
+        fixOverlapButton.isHidden = overlaps.isEmpty
+        if !conflicts.isEmpty {
+            conflictLabel.stringValue = "检测到 \(conflicts.joined(separator: "、")) 正在运行，多个菜单栏管理工具会互相抢位置，请先退出它们"
+        } else if !overlaps.isEmpty {
+            conflictLabel.stringValue = "菜单栏图标重叠：" + overlaps.prefix(3).map { "「\($0.first)」与「\($0.second)」" }.joined(separator: "、") + "，可点「修复重叠」"
+        } else {
+            conflictLabel.stringValue = ""
+        }
         let key = HotkeyConfig.shared.binding(for: .menuBar)
         hotkeyLabel.stringValue = key.isNone
             ? "快捷键：未设置，可在「快捷键」页设置"
@@ -284,6 +300,37 @@ final class MenuBarPrefsPane: NSView {
         S.alwaysHidden = s.state == .on
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.refresh() }
     }
+    /// 先让 ZoomDraw 自己的图标重新布局；还重叠且涉及系统进程（聚焦、控制中心…）时，询问是否重启它们
+    @objc private func fixOverlapTapped() {
+        fixOverlapButton.isEnabled = false
+        messageLabel.stringValue = "正在重新布局…"
+        MenuBarManager.shared.relayoutOwnItems { [weak self] in
+            guard let self else { return }
+            self.fixOverlapButton.isEnabled = true
+            self.refresh()
+            let remaining = self.snapshot.overlaps
+            if remaining.isEmpty {
+                self.messageLabel.stringValue = "已修复，图标不再重叠"
+                return
+            }
+            let pids = Set(remaining.flatMap { $0.systemPIDs })
+            guard !pids.isEmpty else {
+                self.messageLabel.stringValue = "仍有图标重叠，来自其他应用，可退出并重新打开它们"
+                return
+            }
+            let names = pids.compactMap { NSRunningApplication(processIdentifier: $0)?.localizedName }.joined(separator: "、")
+            let alert = NSAlert()
+            alert.messageText = "重启 \(names)？"
+            alert.informativeText = "重叠的图标来自系统进程。重启它们会让菜单栏图标闪一下，系统会自动重新拉起。"
+            alert.addButton(withTitle: "重启")
+            alert.addButton(withTitle: "取消")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            for pid in pids { NSRunningApplication(processIdentifier: pid)?.forceTerminate() }
+            self.messageLabel.stringValue = "已重启，稍候点「刷新」确认"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.refresh() }
+        }
+    }
+
     @objc private func refreshTapped() { messageLabel.stringValue = ""; refresh() }
     @objc private func requestAX() { ClipboardController.requestAccessibility() }
     @objc private func requestSR() { Permissions.requestScreenRecording() }

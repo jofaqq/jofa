@@ -277,7 +277,7 @@ final class ContextMenuPrefsPane: NSView {
         masterCheck.state = S.enabled ? .on : .off
         place(masterCheck, height: 18, width: masterCheck.frame.width + 4, gap: 6)
 
-        let desc = note("在访达窗口、桌面，以及其他应用里选中的文字 / 图片上，直接弹出 ZoomDraw 自己的菜单，不会出现应用自带的右键菜单。", lines: 2)
+        let desc = note("在访达窗口、桌面，以及其他应用里选中的文字 / 图片上，直接弹出 Jofa 自己的菜单，不会出现应用自带的右键菜单。", lines: 2)
         place(desc, height: 32, gap: 10)
 
         styleCheck(optionCheck, #selector(triggerChanged))
@@ -369,7 +369,7 @@ final class ContextMenuPrefsPane: NSView {
             top = rowY - 4
         }
 
-        let help = note("授权方法：点「去授权」，在系统设置里找到 ZoomDraw 并打开开关；「自动化」要展开 ZoomDraw，勾选其下的「访达」。若开关已经打开却仍显示未授权（重新安装或升级后常见），请先选中 ZoomDraw 点「−」删除，再点「+」重新添加并打开。",
+        let help = note("授权方法：点「去授权」，在系统设置里找到 Jofa 并打开开关；「自动化」要展开 Jofa，勾选其下的「访达」。若开关已经打开却仍显示未授权（重新安装或升级后常见），请先选中 Jofa 点「−」删除，再点「+」重新添加并打开。",
                         lines: 3)
         top -= 4
         place(help, height: 48, gap: 0)

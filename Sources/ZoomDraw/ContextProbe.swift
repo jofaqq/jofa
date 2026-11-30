@@ -9,6 +9,8 @@ struct ContextInfo {
     var text: String?
     var image: NSImage?
     var inFinder = false       // 点的是访达窗口或桌面
+    /// 点的是 ZoomDraw 自带的文件管理器：选中项、当前目录由它直接给出，动作也直接交给它执行
+    weak var fileManager: FolderViewController?
     var finderWindow = false   // 点的是访达窗口（而不是桌面）
     var note: String?          // 菜单顶部的提示（例如缺少权限）
     var needAutomation = false // 需要「控制访达」授权，菜单里会给出授权入口
@@ -249,7 +251,7 @@ enum ContextProbe {
                 ContextLog.write("读取访达失败 code=\(code)")
                 if code == -1743 {
                     info.needAutomation = true
-                    info.note = "ZoomDraw 还没有控制访达的权限"
+                    info.note = "Jofa 还没有控制访达的权限"
                 } else {
                     info.note = "无法读取访达的选中项（错误 \(code)）"
                 }
@@ -275,6 +277,27 @@ enum ContextProbe {
             info.kind = info.urls.isEmpty ? .blank : .files
             DispatchQueue.main.async { completion(info) }
         }
+    }
+
+    // MARK: 自带的文件管理器
+
+    /// 鼠标下最上层的窗口是不是 ZoomDraw 自带文件管理器的窗口。是的话右键由窗口自己处理，这里放行
+    static func isOverFileManager(at p: CGPoint) -> Bool {
+        guard let number = FileManagerHost.shared.windowNumber else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for w in windowList() {
+            guard let layer = (w[kCGWindowLayer as String] as? NSNumber)?.intValue, layer < 100,
+                  (w[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0.01,
+                  let dict = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: dict as CFDictionary),
+                  rect.contains(p) else { continue }
+            let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
+            let id = (w[kCGWindowNumber as String] as? NSNumber)?.intValue ?? 0
+            // 自己的其他窗口（偏好设置等）不算，和以前一样跳过去找下面的窗口
+            if pid == me && id != number { continue }
+            return pid == me && id == number
+        }
+        return false
     }
 
     // MARK: 其他应用：模拟 ⌘C 读取选中内容
