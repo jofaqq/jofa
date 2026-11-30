@@ -1,6 +1,6 @@
 # Jofa（九法，原 ZoomDraw）
 
-![version](https://img.shields.io/badge/version-8.0.0-blue) ![platform](https://img.shields.io/badge/platform-macOS%2013%2B-lightgrey) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-8.5.0-blue) ![platform](https://img.shields.io/badge/platform-macOS%2013%2B-lightgrey) ![license](https://img.shields.io/badge/license-MIT-green)
 
 > **一个菜单栏图标，装下十几个常用小工具。免费、开源、不用再一个个找、一个个下。**
 
@@ -46,6 +46,7 @@
 - U 盘助手（5.2）：菜单栏里一个小窗口，列出外接磁盘，能挂载、修复、弹出、格式化成 exFAT 等
 - 剪贴板历史：自动记录文本 / 链接 / 颜色 / 图片 / 文件，搜索、分类、预览、一键粘贴回原应用
 - 程序坞预览：鼠标停在程序坞图标上显示该应用所有窗口的缩略图，点击切换；`⌥Tab` 跨应用按窗口切换
+- 配置导入 / 导出（8.5）：偏好设置 →「配置」，把全部设置打成一个 `.jofaconfig` 文件，换电脑或重装后导入即可；可选带上剪贴板、暂存板、AI 对话等历史；**文件含 AI API 密钥明文，请妥善保管**；系统授权不随配置迁移；导入前自动备份当前配置
 
 ---
 
@@ -395,7 +396,7 @@ bash build.sh
 
 产物位于 `dist/`：
 - `ZoomDraw.app` — 应用本体
-- `Jofa-8.0.0.dmg` — 分发镜像
+- `Jofa-8.5.0.dmg` — 分发镜像
 
 ---
 

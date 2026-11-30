@@ -43,7 +43,7 @@ final class PreferencesWindowController: NSWindowController {
     /// 旧版本里单独成页、现在并入别的页的标签
     private static let tabAliases = ["shelf": "hotkeys"]
 
-    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / filemanager / menubar / websearch / ai / permissions)
+    /// 打开并切换到指定标签页(hotkeys / shelf / clipboard / filesearch / dock / contextmenu / filemanager / menubar / websearch / ai / permissions / config)
     func show(tab: String) {
         selectTab(Self.tabAliases[tab] ?? tab)
         show()
@@ -82,6 +82,7 @@ final class PreferencesWindowController: NSWindowController {
             ("websearch", "快捷搜索", WebSearchPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
             ("ai", "AI", AIPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
             ("permissions", "权限", PermissionsPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
+            ("config", "配置", ConfigPrefsPane(frame: NSRect(origin: .zero, size: paneSize))),
         ]
         for (id, title, view) in pages {
             let item = NSTabViewItem(identifier: id)
